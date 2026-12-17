@@ -45,7 +45,13 @@ class AppState extends ChangeNotifier {
     final native = player.platform;
     if (native is NativePlayer) {
       native.setProperty('ytdl', 'no').catchError((_) {});
+      // Gemerkte Sprachen für Tonspur/Untertitel automatisch wählen.
+      final a = _storage.audioLang;
+      if (a != null && a.isNotEmpty) native.setProperty('alang', a).catchError((_) {});
+      final sl = _storage.subLang;
+      if (sl != null && sl.isNotEmpty) native.setProperty('slang', sl).catchError((_) {});
     }
+    recent = _storage.loadRecent();
     video = VideoController(player);
     volume = _storage.volume;
     sidebarCollapsed = _storage.sidebarCollapsed;
@@ -63,6 +69,8 @@ class AppState extends ChangeNotifier {
         }
       }),
       player.stream.position.listen(_onPosition),
+      player.stream.tracks.listen((_) => notifyListeners()),
+      player.stream.track.listen((_) => notifyListeners()),
       player.stream.duration.listen(_onDuration),
       player.stream.completed.listen((done) {
         if (done && current != null && !current!.isLive) {
@@ -291,6 +299,9 @@ class AppState extends ChangeNotifier {
     if (cat == '__fav__') {
       return favorites.items.where((i) => i.section == section && i.sourceId == src.id).toList();
     }
+    if (cat == '__recent__') {
+      return recent.where((i) => i.section == section && sourceById(i.sourceId) != null).toList();
+    }
     return all.where((i) => i.categoryId == cat).toList();
   }
 
@@ -501,9 +512,69 @@ class AppState extends ChangeNotifier {
       }
     }
     _storage.lastItem = item;
+    if (item.isLive) _remember(item);
     notifyListeners();
     final headers = <String, String>{'User-Agent': userAgent, ...?item.headers};
     await player.open(Media(item.url!, httpHeaders: headers));
+  }
+
+  // --------------------------------------------------- Zuletzt gesehen
+  late List<MediaItem> recent;
+  static const _recentMax = 15;
+
+  void _remember(MediaItem item) {
+    recent.removeWhere((e) => e.key == item.key);
+    recent.insert(0, item);
+    if (recent.length > _recentMax) recent.removeRange(_recentMax, recent.length);
+    _storage.saveRecent(recent);
+  }
+
+  /// Zum vorher gesehenen Sender springen (wie „Zurück“ auf der Fernbedienung).
+  void playPrevious() {
+    for (final r in recent.skip(1)) {
+      if (r.key != current?.key && sourceById(r.sourceId) != null) {
+        play(r);
+        return;
+      }
+    }
+  }
+
+  void clearRecent() {
+    recent.clear();
+    _storage.saveRecent(recent);
+    notifyListeners();
+  }
+
+  // ------------------------------------------------ Tonspur / Untertitel
+  List<AudioTrack> get audioTracks =>
+      player.state.tracks.audio.where((t) => t.id != 'auto' && t.id != 'no').toList();
+  List<SubtitleTrack> get subtitleTracks =>
+      player.state.tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no').toList();
+
+  bool get hasTrackChoice => audioTracks.length > 1 || subtitleTracks.isNotEmpty;
+
+  void selectAudio(AudioTrack t) {
+    player.setAudioTrack(t);
+    final lang = t.language;
+    if (lang != null && lang.isNotEmpty) {
+      _storage.audioLang = lang;
+      final native = player.platform;
+      if (native is NativePlayer) native.setProperty('alang', lang).catchError((_) {});
+    }
+    notifyListeners();
+  }
+
+  void selectSubtitle(SubtitleTrack t) {
+    player.setSubtitleTrack(t);
+    final native = player.platform;
+    if (t.id == 'no') {
+      _storage.subLang = '';
+      if (native is NativePlayer) native.setProperty('slang', '').catchError((_) {});
+    } else if ((t.language ?? '').isNotEmpty) {
+      _storage.subLang = t.language;
+      if (native is NativePlayer) native.setProperty('slang', t.language!).catchError((_) {});
+    }
+    notifyListeners();
   }
 
   void togglePlay() {

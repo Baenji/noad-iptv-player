@@ -103,6 +103,7 @@ Mit **„Verbindung testen“** siehst du vor dem Speichern, ob alles passt.
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Vorheriger / nächster Sender |
 | <kbd>←</kbd> / <kbd>→</kbd> | 10 Sekunden zurück / vor (Filme und Serien) |
 | <kbd>M</kbd> | Stumm |
+| <kbd>⌫</kbd> | Zurück zum vorherigen Sender |
 | <kbd>Z</kbd> | Senderliste im Vollbild |
 | <kbd>⌘</kbd>/<kbd>Strg</kbd> + <kbd>K</kbd> | Suche |
 | <kbd>⌘</kbd>/<kbd>Strg</kbd> + <kbd>B</kbd> | Seitenleiste ein-/ausklappen |

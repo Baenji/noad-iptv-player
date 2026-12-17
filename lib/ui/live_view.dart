@@ -132,9 +132,11 @@ class LiveView extends StatelessWidget {
                       key: ValueKey('live_${st.currentSourceId}_${st.selectedCategory[Section.live]}'),
                       items: items,
                       header: _listHeader(st, items.length),
-                      emptyText: st.selectedCategory[Section.live] == '__fav__'
-                          ? 'Noch keine Favoriten. Rechtsklick auf einen Sender → „Favorit“.'
-                          : 'Diese Kategorie ist leer.',
+                      emptyText: switch (st.selectedCategory[Section.live]) {
+                        '__fav__' => 'Noch keine Favoriten. Rechtsklick auf einen Sender → „Favorit“.',
+                        '__recent__' => 'Hier erscheinen die Sender, die du zuletzt geschaut hast.',
+                        _ => 'Diese Kategorie ist leer.',
+                      },
                     ),
                   ),
                 ),
@@ -149,6 +151,8 @@ class LiveView extends StatelessWidget {
     String name = 'Alle Sender';
     if (sel == '__fav__') {
       name = 'Favoriten';
+    } else if (sel == '__recent__') {
+      name = 'Zuletzt gesehen';
     } else if (sel != null) {
       for (final (c, _) in st.categoriesWithCount(Section.live)) {
         if (c.id == sel) name = c.name;
@@ -202,14 +206,16 @@ class CategoryColumn extends StatelessWidget {
     final favCount = st.favorites.items.where((i) => i.section == section && i.sourceId == src.id).length;
     final sel = st.selectedCategory[section];
 
-    Widget row(String? id, String label, int n, {IconData? icon}) => Padding(
+    final recentCount = st.recent.where((i) => i.section == section).length;
+
+    Widget row(String? id, String label, int n, {IconData? icon, Color iconColor = C.star}) => Padding(
           padding: const EdgeInsets.only(bottom: 2),
           child: Tile(
             height: 36,
             selected: sel == id,
             onTap: () => st.selectCategory(section, id),
             child: Row(children: [
-              if (icon != null) ...[Icon(icon, size: 16, color: C.star), const SizedBox(width: 8)],
+              if (icon != null) ...[Icon(icon, size: 16, color: iconColor), const SizedBox(width: 8)],
               Expanded(
                 child: Text(label,
                     overflow: TextOverflow.ellipsis,
@@ -237,11 +243,15 @@ class CategoryColumn extends StatelessWidget {
                   builder: (ctrl) => ListView.builder(
                     controller: ctrl,
                     padding: const EdgeInsets.fromLTRB(10, 0, 16, 16),
-                    itemCount: cats.length + 2,
+                    itemCount: cats.length + 3,
                     itemBuilder: (_, i) {
                       if (i == 0) return row('__fav__', 'Favoriten', favCount, icon: Icons.star_rounded);
-                      if (i == 1) return row(null, 'Alle', total);
-                      final (c, n) = cats[i - 2];
+                      if (i == 1) {
+                        return row('__recent__', 'Zuletzt gesehen', recentCount,
+                            icon: Icons.history_rounded, iconColor: C.muted);
+                      }
+                      if (i == 2) return row(null, 'Alle', total);
+                      final (c, n) = cats[i - 3];
                       return row(c.id, c.name, n);
                     },
                   ),

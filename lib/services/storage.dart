@@ -17,6 +17,17 @@ class Storage {
     return Storage(await SharedPreferences.getInstance());
   }
 
+  List<MediaItem> loadRecent() => _readList('recent', MediaItem.fromJson);
+  Future<void> saveRecent(List<MediaItem> r) =>
+      _prefs.setString('recent', jsonEncode(r.map((e) => e.toJson()).toList()));
+
+  /// Bevorzugte Sprachen für Tonspur/Untertitel (mpv-Sprachcodes, z. B. "deu").
+  /// Untertitel: "" = aus.
+  String? get audioLang => _prefs.getString('audioLang');
+  set audioLang(String? v) => v == null ? _prefs.remove('audioLang') : _prefs.setString('audioLang', v);
+  String? get subLang => _prefs.getString('subLang');
+  set subLang(String? v) => v == null ? _prefs.remove('subLang') : _prefs.setString('subLang', v);
+
   bool get demoSeeded => _prefs.getBool('demoSeeded') ?? false;
   set demoSeeded(bool v) => _prefs.setBool('demoSeeded', v);
 

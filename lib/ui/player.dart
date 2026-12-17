@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack;
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -100,6 +101,10 @@ class PlayerPanel extends StatelessWidget {
                   right: 12,
                   bottom: 12,
                   child: Row(children: [
+                    if (st.hasTrackChoice) ...[
+                      const TrackButton(size: 36),
+                      const SizedBox(width: 8),
+                    ],
                     _OverlayButton(
                       icon: st.player.state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       tooltip: 'Pause / Weiter (Leertaste)',
@@ -126,6 +131,7 @@ class PlayerPanel extends StatelessWidget {
           _Key('F', 'Vollbild'),
           _Key('↑ ↓', 'Sender'),
           _Key('M', 'Stumm'),
+          _Key('⌫', 'Letzter Sender'),
           _Key('Strg/⌘ K', 'Suche'),
         ]),
       ]),
@@ -420,6 +426,10 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
                           ),
                         const Spacer(),
                         const VolumeControl(),
+                        if (st.hasTrackChoice) ...[
+                          const SizedBox(width: 8),
+                          TrackButton(size: 44, onOpen: _poke),
+                        ],
                         if (cur != null) ...[
                           const SizedBox(width: 8),
                           _OverlayButton(
@@ -577,4 +587,79 @@ class VolumeControl extends StatelessWidget {
       child: row,
     );
   }
+}
+
+/// Knopf „Tonspur & Untertitel“ mit Auswahlmenü.
+class TrackButton extends StatelessWidget {
+  const TrackButton({super.key, this.size = 36, this.onOpen});
+  final double size;
+  final VoidCallback? onOpen;
+
+  static const _langs = {
+    'deu': 'Deutsch', 'ger': 'Deutsch', 'de': 'Deutsch',
+    'eng': 'Englisch', 'en': 'Englisch',
+    'fra': 'Französisch', 'fre': 'Französisch', 'fr': 'Französisch',
+    'spa': 'Spanisch', 'es': 'Spanisch',
+    'ita': 'Italienisch', 'it': 'Italienisch',
+    'tur': 'Türkisch', 'tr': 'Türkisch',
+    'pol': 'Polnisch', 'pl': 'Polnisch',
+    'rus': 'Russisch', 'ru': 'Russisch',
+    'nld': 'Niederländisch', 'dut': 'Niederländisch', 'nl': 'Niederländisch',
+    'por': 'Portugiesisch', 'pt': 'Portugiesisch',
+    'ara': 'Arabisch', 'ar': 'Arabisch',
+    'jpn': 'Japanisch', 'ja': 'Japanisch',
+  };
+
+  static String label(String? title, String? lang, int index) {
+    final l = _langs[(lang ?? '').toLowerCase()] ?? ((lang ?? '').isEmpty ? null : lang!.toUpperCase());
+    final t = (title ?? '').trim();
+    if (l != null && t.isNotEmpty && !t.toLowerCase().contains(l.toLowerCase())) return '$l – $t';
+    if (l != null) return l;
+    if (t.isNotEmpty) return t;
+    return 'Spur ${index + 1}';
+  }
+
+  Future<void> _open(BuildContext context) async {
+    onOpen?.call();
+    final st = AppScope.read(context);
+    final box = context.findRenderObject() as RenderBox;
+    final pos = box.localToGlobal(Offset.zero);
+    final audio = st.audioTracks;
+    final subs = st.subtitleTracks;
+    final curA = st.player.state.track.audio.id;
+    final curS = st.player.state.track.subtitle.id;
+    const header = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: C.faint);
+    final v = await showMenu<Object>(
+      context: context,
+      position: RelativeRect.fromLTRB(pos.dx - 180, pos.dy - 40, pos.dx + box.size.width, pos.dy),
+      items: [
+        if (audio.isNotEmpty) ...[
+          const PopupMenuItem<Object>(enabled: false, height: 32, child: Text('TONSPUR', style: header)),
+          for (final (i, t) in audio.indexed)
+            CheckedPopupMenuItem<Object>(value: t, checked: t.id == curA, child: Text(label(t.title, t.language, i))),
+        ],
+        if (audio.isNotEmpty) const PopupMenuDivider(),
+        const PopupMenuItem<Object>(enabled: false, height: 32, child: Text('UNTERTITEL', style: header)),
+        CheckedPopupMenuItem<Object>(
+          value: SubtitleTrack.no(),
+          checked: curS == 'no' || subs.every((t) => t.id != curS),
+          child: const Text('Aus'),
+        ),
+        for (final (i, t) in subs.indexed)
+          CheckedPopupMenuItem<Object>(value: t, checked: t.id == curS, child: Text(label(t.title, t.language, i))),
+      ],
+    );
+    if (v is AudioTrack) st.selectAudio(v);
+    if (v is SubtitleTrack) st.selectSubtitle(v);
+  }
+
+  @override
+  Widget build(BuildContext context) => Builder(
+        builder: (ctx) => _OverlayButton(
+          icon: Icons.subtitles_outlined,
+          tooltip: 'Tonspur & Untertitel',
+          size: size,
+          onTap: () => _open(ctx),
+        ),
+      );
 }

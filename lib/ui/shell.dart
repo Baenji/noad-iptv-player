@@ -62,6 +62,10 @@ class Shell extends StatelessWidget {
       st.fullscreen ? exitFullscreen(st) : enterFullscreen(st);
       return KeyEventResult.handled;
     }
+    if (k == LogicalKeyboardKey.backspace && !mod) {
+      st.playPrevious();
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.keyM && !mod) {
       st.toggleMute();
       return KeyEventResult.handled;
