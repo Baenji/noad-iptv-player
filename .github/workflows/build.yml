@@ -60,7 +60,7 @@ jobs:
           }
           & $iscc installer\noad-iptv.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: noAd-IPTV-Windows-Setup
           path: dist/*.exe
@@ -84,7 +84,7 @@ jobs:
           mkdir -p dist
           cd build/macos/Build/Products/Release
           ditto -c -k --keepParent "noAd IPTV Player.app" "$GITHUB_WORKSPACE/dist/noAd-IPTV-macOS.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: noAd-IPTV-macOS
           path: dist/*.zip
