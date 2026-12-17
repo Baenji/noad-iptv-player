@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'services/storage.dart';
@@ -17,14 +18,39 @@ Future<void> main() async {
 
   if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
     await windowManager.ensureInitialized();
-    const options = WindowOptions(
+
+    // Fenstergröße an den Bildschirm anpassen, damit die Titelleiste mit
+    // Minimieren/Maximieren/Schließen nie über den Rand ragt (z. B. Laptop mit 150 % Skalierung).
+    var size = const Size(1360, 860);
+    var minSize = const Size(960, 600);
+    var maximize = false;
+    try {
+      final d = await screenRetriever.getPrimaryDisplay();
+      final screen = d.visibleSize ?? d.size;
+      if (screen.width > 0 && screen.height > 0) {
+        size = Size(
+          size.width.clamp(0, screen.width * 0.92).toDouble(),
+          size.height.clamp(0, screen.height * 0.9).toDouble(),
+        );
+        minSize = Size(
+          minSize.width.clamp(0, screen.width * 0.8).toDouble(),
+          minSize.height.clamp(0, screen.height * 0.8).toDouble(),
+        );
+        // Kleine Bildschirme: gleich maximiert starten.
+        maximize = screen.width < 1300 || screen.height < 760;
+      }
+    } catch (_) {}
+
+    final options = WindowOptions(
       title: 'noAd IPTV Player',
-      size: Size(1360, 860),
-      minimumSize: Size(1100, 680),
+      size: size,
+      minimumSize: minSize,
       center: true,
       backgroundColor: C.bg,
+      titleBarStyle: TitleBarStyle.normal,
     );
     windowManager.waitUntilReadyToShow(options, () async {
+      if (maximize) await windowManager.maximize();
       await windowManager.show();
       await windowManager.focus();
     });
