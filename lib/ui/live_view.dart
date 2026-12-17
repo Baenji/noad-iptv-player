@@ -433,6 +433,8 @@ Future<void> showItemMenu(BuildContext context, MediaItem item, Offset pos) asyn
       await showAddToListMenu(context, item, pos);
     case 'copy':
       await Clipboard.setData(ClipboardData(text: item.url!));
-      if (context.mounted) showInfo(context, 'Stream-URL kopiert');
+      if (context.mounted) {
+        showInfo(context, 'Stream-URL kopiert – sie enthält deine Zugangsdaten, bitte nicht weitergeben.');
+      }
   }
 }

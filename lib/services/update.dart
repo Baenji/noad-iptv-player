@@ -29,11 +29,14 @@ Future<UpdateInfo?> checkForUpdate(String current) async {
     if (j['prerelease'] == true || j['draft'] == true) return null;
     final latest = (j['tag_name'] ?? '').toString().replaceFirst(RegExp('^v'), '');
     if (!isNewerVersion(latest, current)) return null;
-    final page = (j['html_url'] ?? 'https://github.com/$_repo/releases/latest').toString();
+    const fallback = 'https://github.com/$_repo/releases/latest';
+    final pageRaw = (j['html_url'] ?? '').toString();
+    final page = isTrustedUrl(pageRaw) ? pageRaw : fallback;
     var download = page;
     for (final a in (j['assets'] as List? ?? const [])) {
       final name = (a['name'] ?? '').toString().toLowerCase();
       final url = (a['browser_download_url'] ?? '').toString();
+      if (!isTrustedUrl(url)) continue;
       if (Platform.isWindows && name.endsWith('.exe')) download = url;
       if (Platform.isMacOS && name.contains('macos') && name.endsWith('.zip')) download = url;
     }
@@ -41,6 +44,14 @@ Future<UpdateInfo?> checkForUpdate(String current) async {
   } catch (_) {
     return null;
   }
+}
+
+/// Nur HTTPS-Links zu GitHub werden aus der Update-Antwort geöffnet.
+bool isTrustedUrl(String url) {
+  final u = Uri.tryParse(url);
+  return u != null &&
+      u.scheme == 'https' &&
+      (u.host == 'github.com' || u.host.endsWith('.githubusercontent.com'));
 }
 
 /// Vergleicht Versionen wie 0.2.0 und 0.10.1. Vorabversionen (mit „-“) zählen nicht.

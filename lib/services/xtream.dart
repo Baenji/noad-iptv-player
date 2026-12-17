@@ -133,9 +133,11 @@ class XtreamClient {
     final u = _seg(user), p = _seg(pass);
     final out = <int, List<MediaItem>>{};
     for (final e in flat) {
+      final epId = safeId(e['id']);
+      if (epId == null) continue;
       final season = int.tryParse('${e['season']}') ?? 0;
       final num = int.tryParse('${e['episode_num']}') ?? 0;
-      final ext = (e['container_extension'] ?? 'mp4').toString();
+      final ext = safeExt(e['container_extension']);
       final title = (e['title'] ?? 'Episode $num').toString().trim();
       final info = e['info'];
       out.putIfAbsent(season, () => []).add(MediaItem(
@@ -143,7 +145,7 @@ class XtreamClient {
             section: Section.series,
             name: title,
             categoryId: series.categoryId,
-            url: '$base/series/$u/$p/${e['id']}.$ext',
+            url: '$base/series/$u/$p/$epId.$ext',
             logo: info is Map ? info['movie_image']?.toString() : null,
             seriesId: series.seriesId,
             meta: 'S${season.toString().padLeft(2, '0')}E${num.toString().padLeft(2, '0')}',
@@ -191,34 +193,52 @@ Catalog _parseCatalog(_ParseArgs a) {
             section: Section.series,
             name: name,
             categoryId: cat,
-            seriesId: '${s['series_id']}',
+            seriesId: safeId(s['series_id']) ?? '',
             logo: _str(s['cover']),
             meta: _year(s),
           ));
         case Section.movie:
-          final ext = (s['container_extension'] ?? 'mp4').toString();
+          final id = safeId(s['stream_id']);
+          if (id == null) continue;
+          final ext = safeExt(s['container_extension']);
           items.add(MediaItem(
             sourceId: a.sourceId,
             section: Section.movie,
             name: name,
             categoryId: cat,
-            url: '${a.base}/movie/${a.user}/${a.pass}/${s['stream_id']}.$ext',
+            url: '${a.base}/movie/${a.user}/${a.pass}/$id.$ext',
             logo: _str(s['stream_icon']),
             meta: _year(s),
           ));
         case Section.live:
+          final id = safeId(s['stream_id']);
+          if (id == null) continue;
           items.add(MediaItem(
             sourceId: a.sourceId,
             section: Section.live,
             name: name,
             categoryId: cat,
-            url: '${a.base}/live/${a.user}/${a.pass}/${s['stream_id']}.${a.liveExt}',
+            url: '${a.base}/live/${a.user}/${a.pass}/$id.${a.liveExt}',
             logo: _str(s['stream_icon']),
           ));
       }
     }
   }
   return Catalog(categories, items);
+}
+
+final _idRe = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+final _extRe = RegExp(r'^[A-Za-z0-9]{1,8}$');
+
+/// Server-Werte, die in Stream-URLs eingesetzt werden, dürfen nur harmlose Zeichen enthalten.
+String? safeId(dynamic v) {
+  final s = v?.toString() ?? '';
+  return _idRe.hasMatch(s) ? s : null;
+}
+
+String safeExt(dynamic v, [String fallback = 'mp4']) {
+  final s = v?.toString() ?? '';
+  return _extRe.hasMatch(s) ? s : fallback;
 }
 
 String? _str(dynamic v) {

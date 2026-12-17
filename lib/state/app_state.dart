@@ -41,6 +41,11 @@ class AppState extends ChangeNotifier {
         : (sources.isNotEmpty ? sources.first.id : null);
 
     player = Player(configuration: const PlayerConfiguration(title: 'noAd IPTV Player'));
+    // Sicherheit: libmpv soll keine externen Programme (youtube-dl/yt-dlp) starten.
+    final native = player.platform;
+    if (native is NativePlayer) {
+      native.setProperty('ytdl', 'no').catchError((_) {});
+    }
     video = VideoController(player);
     volume = _storage.volume;
     sidebarCollapsed = _storage.sidebarCollapsed;
@@ -468,8 +473,23 @@ class AppState extends ChangeNotifier {
   }
 
   // -------------------------------------------------------------- Player
+  /// Nur Netzwerk-Protokolle abspielen. Verhindert, dass eine manipulierte
+  /// Playlist lokale Dateien oder Spezial-Protokolle von libmpv öffnet.
+  static const _allowedSchemes = {'http', 'https', 'rtmp', 'rtmps', 'rtsp', 'rtp', 'udp', 'mms', 'mmsh'};
+
+  static bool isPlayableUrl(String url) {
+    final uri = Uri.tryParse(url.trim());
+    return uri != null && _allowedSchemes.contains(uri.scheme.toLowerCase()) && uri.host.isNotEmpty;
+  }
+
   Future<void> play(MediaItem item, {String? seriesName}) async {
     if (item.url == null) return;
+    if (!isPlayableUrl(item.url!)) {
+      current = item;
+      playerError = 'Diese Stream-Adresse wird aus Sicherheitsgründen nicht abgespielt.';
+      notifyListeners();
+      return;
+    }
     current = item;
     currentSeriesName = seriesName ?? (item.section == Section.series ? openSeries?.name : null);
     playerError = null;
