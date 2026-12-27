@@ -6,10 +6,12 @@ tap(){ adb shell input tap $(px $1) $(px $2); }
 cap(){ adb exec-out screencap -p > smoke/$1.png; }
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 adb shell settings put global hide_error_dialogs 1
+adb shell settings put secure immersive_mode_confirmations confirmed
 sleep 20
 for u in https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8 https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8; do curl -sL -m 15 -o /dev/null -w "URL %{http_code} $u\n" $u; done
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity; sleep 25; cap a_start
+for i in 1 2 3; do adb exec-out screencap -p > /tmp/x.png; [ $(stat -c %s /tmp/x.png) -gt 75000 ] && break; tap 205 555; sleep 8; done
 tap 200 205; sleep 25; cap b_live
 adb shell input keyevent KEYCODE_HOME; sleep 10; cap c_pip
 echo "PIP-STATUS:"; adb shell dumpsys activity activities | grep -iE "pinned|mLastReportedPictureInPictureMode|supportsEnterPip" | head -5
