@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../models.dart';
-import '../../services/device.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../backup_dialogs.dart';

@@ -193,9 +193,10 @@ class _SourceDialogState extends State<SourceDialog> {
         return;
       }
     }
-    if (path != null && mounted) {
+    final chosen = path;
+    if (chosen != null && mounted) {
       setState(() {
-        s.path = path;
+        s.path = chosen;
         _error = null;
       });
     }
