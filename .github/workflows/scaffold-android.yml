@@ -1,0 +1,26 @@
+name: Scaffold Android
+# Einmalig: erzeugt android/ mit flutter create und committet es auf den Branch.
+on:
+  push:
+    branches: [android]
+    paths: ['.github/workflows/scaffold-android.yml']
+permissions:
+  contents: write
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: |
+          mkdir /tmp/gen && cd /tmp/gen
+          flutter create --platforms=android --org de.noad --project-name noad_iptv app
+          cp -r app/android "$GITHUB_WORKSPACE/"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android
+          git commit -m "Android-Projektordner erzeugt (flutter create)"
+          git push
