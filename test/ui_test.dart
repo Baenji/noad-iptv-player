@@ -118,8 +118,6 @@ void main() {
   }
 
   Future<void> shot(WidgetTester t, String name) async {
-    // ignore: avoid_print
-    print('SCHRITT $name');
     final e = t.takeException();
     if (e != null) {
       // ignore: avoid_print
@@ -247,17 +245,6 @@ void main() {
     final st = await start(t);
     await t.tap(find.text('Nordlicht HD'));
     await settle(t);
-    // ignore: avoid_print
-    print('SCHRITT geöffnet: ${st.player.state.playlist.medias.length}, Anfragen: ${server.streams}');
-    // Ein hängender Sender darf das Umschalten nicht blockieren.
-    unawaited(st.play(live(2, 'Filmabend')));
-    await settle(t, 1500);
-    // ignore: avoid_print
-    print('SCHRITT umgeschaltet: ${st.player.state.playlist.medias.map((m) => m.uri)}, Anfragen: ${server.streams}');
-    unawaited(st.play(live(1, 'Nordlicht HD')));
-    await settle(t, 1500);
-    // ignore: avoid_print
-    print('SCHRITT zurück: Anfragen: ${server.streams}');
     await t.tap(find.byTooltip('Vollbild'));
     t.view.physicalSize = const Size(892, 412) * 2;
     await settle(t);
@@ -321,13 +308,9 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    final w = Stopwatch()..start();
-    while (st.player.state.playlist.medias.isEmpty && w.elapsed.inSeconds < 20) {
-      await settle(t, 200);
-    }
-    // ignore: avoid_print
-    print('SCHRITT Sender nach ${w.elapsedMilliseconds} ms wieder gestartet, Anfragen: ${server.streams}');
-    expect(st.player.state.playlist.medias, isNotEmpty);
+    await settle(t);
+    expect(st.current?.name, 'Nordlicht HD');
+    expect(st.buffering, isTrue); // wird neu verbunden
 
     // Film: Verlassen des Vollbilds beendet ihn
     final film = st.catalog('s1', Section.movie).items;

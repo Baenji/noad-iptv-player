@@ -74,7 +74,7 @@ class AppState extends ChangeNotifier {
 
   /// Legt Player und Bildausgabe an (auch erneut, wenn die Ausgabe wechselt).
   void _createPlayer() {
-    player = Player(configuration: const PlayerConfiguration(title: 'noAd IPTV Player', logLevel: MPVLogLevel.warn));
+    player = Player(configuration: const PlayerConfiguration(title: 'noAd IPTV Player'));
     // Sicherheit: libmpv soll keine externen Programme (youtube-dl/yt-dlp) starten.
     final native = player.platform;
     if (native is NativePlayer) {
@@ -101,8 +101,6 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }),
       player.stream.error.listen((_) => _onPlayerError()),
-      if (demo)
-        player.stream.log.listen((l) => debugPrint('noAd mpv ${videoOutput.name} [${l.prefix}] ${l.level}: ${l.text}')),
       if (isAndroid && videoOutput == VideoOutput.standard)
         player.stream.log.listen((l) {
           // Grafikausgabe nicht verfügbar: Ton liefe, das Bild bliebe schwarz.
