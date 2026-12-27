@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
@@ -119,7 +120,14 @@ void main() {
     final e = t.takeException();
     if (e != null) {
       // ignore: avoid_print
-      print('LAYOUT $name: ${e is FlutterError ? e.toStringDeep() : e}');
+      print('LAYOUT $name: $e');
+      for (final f in t.allRenderObjects.whereType<RenderFlex>()) {
+        if (f.direction != Axis.horizontal || !f.hasSize) continue;
+        var w = 0.0;
+        f.visitChildren((c) => w += (c as RenderBox).size.width);
+        // ignore: avoid_print
+        if (w > f.size.width + 1) print('LAYOUT zu breit: $w > ${f.size.width} ${f.debugCreator}');
+      }
       fail('Layoutfehler in $name');
     }
     if (_shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/$name.png'));
@@ -204,6 +212,14 @@ void main() {
     expect(find.text('Exportieren'), findsOneWidget);
     expect(find.textContaining('Gültig bis'), findsWidgets);
     await shot(t, '09_mehr');
+    await t.tap(find.text('Videoausgabe'));
+    await settle(t, 50);
+    await shot(t, '09b_videoausgabe');
+    final alt = st.player;
+    await t.tap(find.textContaining('Software'));
+    await settle(t, 700);
+    expect(identical(alt, st.player), isFalse);
+    expect(st.videoOutput, VideoOutput.software);
     await t.tap(find.text('Weiterschauen'));
     await settle(t, 50);
     await shot(t, '10_weiterschauen');
@@ -292,7 +308,12 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await settle(t);
+    final w = Stopwatch()..start();
+    while (st.player.state.playlist.medias.isEmpty && w.elapsed.inSeconds < 20) {
+      await settle(t, 200);
+    }
+    // ignore: avoid_print
+    print('SCHRITT Sender nach ${w.elapsedMilliseconds} ms wieder gestartet');
     expect(st.player.state.playlist.medias, isNotEmpty);
 
     // Film: Verlassen des Vollbilds beendet ihn

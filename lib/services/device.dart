@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Handy oder Computer? (In Tests über debugDefaultTargetPlatformOverride umschaltbar.)
+bool get isAndroid => defaultTargetPlatform == TargetPlatform.android;
+
 bool get isMobile =>
     defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 

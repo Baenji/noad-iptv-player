@@ -162,7 +162,7 @@ class MobileMiniPlayer extends StatelessWidget {
                 height: 45,
                 child: st.pip || st.fullscreen
                     ? const ColoredBox(color: Colors.black)
-                    : Video(controller: st.video, controls: NoVideoControls, fill: Colors.black),
+                    : Video(key: ObjectKey(st.video), controller: st.video, controls: NoVideoControls, fill: Colors.black),
               ),
             ),
             const SizedBox(width: 11),

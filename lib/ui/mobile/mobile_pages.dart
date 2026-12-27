@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../models.dart';
+import '../../services/device.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../backup_dialogs.dart';
@@ -598,6 +599,21 @@ class MobileResumePage extends StatelessWidget {
 class MobileMorePage extends StatelessWidget {
   const MobileMorePage({super.key});
 
+  void _pickOutput(BuildContext context, AppState st) => showSheet(context, [
+        const SheetTitle('Videoausgabe'),
+        for (final v in VideoOutput.values)
+          SheetRow(
+            icon: switch (v) {
+              VideoOutput.standard => Icons.auto_awesome_outlined,
+              VideoOutput.direct => Icons.memory_rounded,
+              VideoOutput.software => Icons.code_rounded,
+            },
+            label: '${v.label} – ${v.hint}',
+            checked: v == st.videoOutput,
+            onTap: () => st.setVideoOutput(v),
+          ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
@@ -630,6 +646,13 @@ class MobileMorePage extends StatelessWidget {
               trailing: Switch(value: st.pipEnabled, onChanged: st.setPipEnabled),
               onTap: () => st.setPipEnabled(!st.pipEnabled),
             ),
+            if (isAndroid)
+              _Row(
+                icon: Icons.tv_rounded,
+                title: 'Videoausgabe',
+                sub: '${st.videoOutput.label} · bei schwarzem Bild umstellen',
+                onTap: () => _pickOutput(context, st),
+              ),
             const _Label('Übertragen'),
             _Row(
               icon: Icons.file_upload_outlined,

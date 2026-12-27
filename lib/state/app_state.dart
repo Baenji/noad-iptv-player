@@ -27,6 +27,17 @@ class SourceStatus {
   AccountInfo? account;
 }
 
+/// Wie Android das Bild ausgibt.
+enum VideoOutput {
+  standard('Standard', 'Für fast alle Geräte die beste Wahl'),
+  direct('Direkt', 'Hardware zeichnet direkt – hilft bei schwarzem Bild'),
+  software('Software', 'Ohne Hardware – braucht mehr Akku');
+
+  const VideoOutput(this.label, this.hint);
+  final String label;
+  final String hint;
+}
+
 class AppState extends ChangeNotifier {
   AppState(this._storage, {this.appVersion = '', this.demo = false}) {
     sources = _storage.loadSources();
@@ -45,27 +56,25 @@ class AppState extends ChangeNotifier {
         ? last
         : (sources.isNotEmpty ? sources.first.id : null);
 
-    player = Player(
-      configuration: PlayerConfiguration(
-        title: 'noAd IPTV Player',
-        logLevel: demo ? MPVLogLevel.v : MPVLogLevel.error,
-      ),
-    );
-    if (demo) {
-      // Nur im Demo-Modus: Wiedergabe im Protokoll nachvollziehen.
-      _subs.add(player.stream.log.listen((l) {
-        if (const {'vo', 'vo/gpu', 'vd', 'cplayer', 'ad', 'vo/mediacodec_embed', 'libmpv_render'}.contains(l.prefix) ||
-            l.level == 'error' ||
-            l.level == 'warn') {
-          debugPrint('noAd mpv [${l.prefix}] ${l.level}: ${l.text.trim()}');
-        }
-      }));
-      Timer.periodic(const Duration(seconds: 5), (_) {
-        final p = player.state;
-        debugPrint('noAd status: pos=${p.position.inSeconds}s spielt=${p.playing} lädt=${p.buffering} '
-            '${p.width}x${p.height} textur=${video.id.value} flaeche=${video.rect.value}');
-      });
+    recent = _storage.loadRecent();
+    // Auf dem Handy regeln Lautstärketasten und Wischgeste die Systemlautstärke.
+    volume = isMobile ? 100 : _storage.volume;
+    pipEnabled = _storage.pipEnabled;
+    sidebarCollapsed = _storage.sidebarCollapsed;
+    videoOutput = isAndroid
+        ? VideoOutput.values.firstWhere((v) => v.name == _storage.videoOutput, orElse: () => VideoOutput.standard)
+        : VideoOutput.standard;
+    _createPlayer();
+
+    for (final s in sources) {
+      loadSection(s, Section.live);
     }
+    Future.delayed(const Duration(seconds: 3), checkUpdate);
+  }
+
+  /// Legt Player und Bildausgabe an (auch erneut, wenn die Ausgabe wechselt).
+  void _createPlayer() {
+    player = Player(configuration: const PlayerConfiguration(title: 'noAd IPTV Player'));
     // Sicherheit: libmpv soll keine externen Programme (youtube-dl/yt-dlp) starten.
     final native = player.platform;
     if (native is NativePlayer) {
@@ -76,28 +85,29 @@ class AppState extends ChangeNotifier {
       final sl = _storage.subLang;
       if (sl != null && sl.isNotEmpty) native.setProperty('slang', sl).catchError((_) {});
     }
-    recent = _storage.loadRecent();
-    const vo = String.fromEnvironment('NOAD_VO');
-    const hwdec = String.fromEnvironment('NOAD_HWDEC');
     video = VideoController(
       player,
-      configuration: VideoControllerConfiguration(vo: vo == '' ? null : vo, hwdec: hwdec == '' ? null : hwdec),
+      configuration: switch (videoOutput) {
+        VideoOutput.standard => const VideoControllerConfiguration(),
+        VideoOutput.direct => const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec'),
+        VideoOutput.software => const VideoControllerConfiguration(hwdec: 'no'),
+      },
     );
-    // Auf dem Handy regeln Lautstärketasten und Wischgeste die Systemlautstärke.
-    volume = isMobile ? 100 : _storage.volume;
-    pipEnabled = _storage.pipEnabled;
-    sidebarCollapsed = _storage.sidebarCollapsed;
     player.setVolume(volume);
-    _subs.addAll([
+    _playerSubs.addAll([
       player.stream.playing.listen((_) => notifyListeners()),
       player.stream.buffering.listen((b) {
         buffering = b;
         notifyListeners();
       }),
-      player.stream.error.listen((e) {
-        if (demo) debugPrint('noAd player: $e');
-        _onPlayerError();
-      }),
+      player.stream.error.listen((_) => _onPlayerError()),
+      if (isAndroid && videoOutput == VideoOutput.standard)
+        player.stream.log.listen((l) {
+          // Grafikausgabe nicht verfügbar: Ton liefe, das Bild bliebe schwarz.
+          if (l.prefix.startsWith('vo/gpu') && l.text.contains('Failed initializing any suitable GPU context')) {
+            setVideoOutput(VideoOutput.direct);
+          }
+        }),
       player.stream.position.listen(_onPosition),
       player.stream.tracks.listen((_) => notifyListeners()),
       player.stream.track.listen((_) => notifyListeners()),
@@ -109,11 +119,26 @@ class AppState extends ChangeNotifier {
         }
       }),
     ]);
+  }
 
-    for (final s in sources) {
-      loadSection(s, Section.live);
+  late VideoOutput videoOutput;
+
+  /// Wechselt die Bildausgabe und setzt die laufende Wiedergabe damit fort.
+  void setVideoOutput(VideoOutput v) {
+    if (v == videoOutput) return;
+    videoOutput = v;
+    _storage.videoOutput = v.name;
+    final old = player;
+    for (final s in _playerSubs) {
+      s.cancel();
     }
-    Future.delayed(const Duration(seconds: 3), checkUpdate);
+    _playerSubs.clear();
+    _createPlayer();
+    final cur = current;
+    notifyListeners();
+    if (cur != null) play(cur, seriesName: currentSeriesName);
+    // Erst aufräumen, wenn die Oberfläche das neue Bild übernommen hat.
+    Future.delayed(const Duration(milliseconds: 500), old.dispose);
   }
 
   final String appVersion;
@@ -174,7 +199,7 @@ class AppState extends ChangeNotifier {
   }
 
   final Storage _storage;
-  final _subs = <StreamSubscription>[];
+  final _playerSubs = <StreamSubscription>[];
 
   // ---------------------------------------------------------------- Daten
   late List<Source> sources;
@@ -201,8 +226,8 @@ class AppState extends ChangeNotifier {
   String? seriesError;
 
   // --------------------------------------------------------------- Player
-  late final Player player;
-  late final VideoController video;
+  late Player player;
+  late VideoController video;
   MediaItem? current;
   String? currentSeriesName;
   bool buffering = false;
@@ -1025,7 +1050,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
-    for (final s in _subs) {
+    for (final s in _playerSubs) {
       s.cancel();
     }
     player.dispose();

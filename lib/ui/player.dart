@@ -52,7 +52,7 @@ class VideoSurface extends StatelessWidget {
     return Stack(fit: StackFit.expand, children: [
       const ColoredBox(color: Colors.black),
       if (st.current != null)
-        Video(controller: st.video, controls: NoVideoControls, fill: Colors.black),
+        Video(key: ObjectKey(st.video), controller: st.video, controls: NoVideoControls, fill: Colors.black),
       if (st.current != null && st.buffering && st.playerError == null)
         const Center(
           child: SizedBox(width: 36, height: 36, child: CircularProgressIndicator(strokeWidth: 3, color: C.accent)),

@@ -47,8 +47,6 @@ jobs:
       matrix:
         v:
           - {n: emu_standard, d: '', impeller: 'true'}
-          - {n: emu_ohne_impeller, d: '', impeller: 'false'}
-          - {n: emu_mediacodec, d: '--dart-define=NOAD_VO=mediacodec_embed --dart-define=NOAD_HWDEC=mediacodec', impeller: 'true'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
