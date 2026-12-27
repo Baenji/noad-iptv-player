@@ -171,8 +171,8 @@ void main() {
     st.showView(AppView.list, listId: 'l1');
     await settle(t, 50);
     await shot(t, '07_liste_mit_player');
-    await t.runAsync(st.stop);
-    await settle(t, 50);
+    unawaited(st.stop());
+    await settle(t);
     await shot(t, '08_liste');
 
     // Mehr, Weiterschauen
@@ -281,7 +281,7 @@ void main() {
     t.view.physicalSize = const Size(892, 412) * 2;
     await settle(t);
     await shot(t, '16_film_vollbild');
-    await t.runAsync(() => exitFullscreen(st));
+    unawaited(exitFullscreen(st));
     t.view.physicalSize = const Size(412, 892) * 2;
     await settle(t);
     expect(st.current, isNull);
@@ -364,8 +364,9 @@ void main() {
       // Vollbild und zurück lässt Live-TV im Mini-Player weiterlaufen
       st.showView(AppView.movie);
       await settle(t);
-      await t.runAsync(() => enterFullscreen(st));
-      await t.runAsync(() => exitFullscreen(st));
+      unawaited(enterFullscreen(st));
+      await settle(t, 50);
+      unawaited(exitFullscreen(st));
       await settle(t);
       expect(st.current?.name, 'Nordlicht HD');
       await shot(t, '22_desktop_filme');

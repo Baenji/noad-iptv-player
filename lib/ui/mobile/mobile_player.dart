@@ -189,7 +189,9 @@ class MobileMiniPlayer extends StatelessWidget {
                   Text(
                     st.playerError != null
                         ? 'Nicht erreichbar'
-                        : (st.player.state.playing ? 'Läuft weiter' : 'Pausiert'),
+                        : st.buffering
+                            ? 'Lädt…'
+                            : (st.player.state.playing ? 'Läuft weiter' : 'Pausiert'),
                     style: const TextStyle(fontSize: 12, color: C.muted),
                   ),
                 ],

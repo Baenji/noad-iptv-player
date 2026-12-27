@@ -71,6 +71,7 @@ class AppState extends ChangeNotifier {
       }),
       player.stream.error.listen((e) {
         if (current != null) {
+          buffering = false;
           playerError = 'Stream konnte nicht abgespielt werden – Sender offline oder gesperrt.';
           notifyListeners();
         }
@@ -513,6 +514,7 @@ class AppState extends ChangeNotifier {
     current = item;
     currentSeriesName = seriesName ?? (item.section == Section.series ? openSeries?.name : null);
     playerError = null;
+    buffering = true; // sofort „lädt“ zeigen, bis der Player sich meldet
     _pendingSeek = null;
     if (!item.isLive) {
       final p = progress[item.key];
@@ -613,6 +615,7 @@ class AppState extends ChangeNotifier {
     }
     await player.stop();
     current = null;
+    buffering = false;
     playerError = null;
     notifyListeners();
   }

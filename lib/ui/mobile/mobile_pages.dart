@@ -138,7 +138,7 @@ class _VodGrid extends StatelessWidget {
                 crossAxisCount: cols,
                 crossAxisSpacing: 11,
                 mainAxisSpacing: 14,
-                mainAxisExtent: w * 1.5 + 60,
+                mainAxisExtent: w * 1.5 + 54,
               ),
               itemCount: items.length,
               itemBuilder: (_, i) => _PosterTile(item: items[i]),
