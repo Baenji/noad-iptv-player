@@ -114,6 +114,8 @@ void main() {
   }
 
   Future<void> shot(WidgetTester t, String name) async {
+    // ignore: avoid_print
+    print('SCHRITT $name');
     final e = t.takeException();
     if (e != null) {
       // ignore: avoid_print

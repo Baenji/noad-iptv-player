@@ -14,14 +14,14 @@ tap 200 205; sleep 15; cap b_live
 adb shell input keyevent KEYCODE_HOME; sleep 5; cap c_pip
 echo "PIP-STATUS:"; adb shell dumpsys activity activities | grep -iE "pinned|mLastReportedPictureInPictureMode|supportsEnterPip" | head -5
 adb shell am start -W -n $P/.MainActivity; sleep 4; cap d_zurueck
-tap 381 252; sleep 6; cap e_vollbild
-adb shell input tap 1200 540; sleep 1; cap f_vollbild_steuerung
+tap 100 150; tap 381 257; sleep 6; cap e_vollbild
+adb shell input tap 1200 300; sleep 1; cap f_vollbild_steuerung
 echo "LAUT VORHER:"; adb shell dumpsys audio | grep -A6 "STREAM_MUSIC" | grep -m1 -i "streamVolume\|Current"
 adb shell input swipe 1900 800 1900 400 600; sleep 1
 echo "LAUT NACHHER:"; adb shell dumpsys audio | grep -A6 "STREAM_MUSIC" | grep -m1 -i "streamVolume\|Current"
 adb shell input keyevent KEYCODE_BACK; sleep 5; cap g_nach_vollbild
 tap 123 868; sleep 6; cap h_filme
 tap 370 868; sleep 3; cap i_mehr
-echo "PLAYER:"; adb logcat -d | grep -iE "noAd player|media_kit|mpv" | sort | uniq | head -30
+echo "PLAYER:"; adb logcat -d | grep -E "noAd |Impeller|impeller|BufferQueue.*noad|MediaCodec.*rror" | cut -c1-260 | awk '!x[substr($0,32)]++' | head -150
 echo "ABSTUERZE:"; adb logcat -d | grep -E "FATAL|AndroidRuntime|E/flutter|F libc" | head -20
 exit 0

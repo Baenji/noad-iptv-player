@@ -45,7 +45,27 @@ class AppState extends ChangeNotifier {
         ? last
         : (sources.isNotEmpty ? sources.first.id : null);
 
-    player = Player(configuration: const PlayerConfiguration(title: 'noAd IPTV Player'));
+    player = Player(
+      configuration: PlayerConfiguration(
+        title: 'noAd IPTV Player',
+        logLevel: demo ? MPVLogLevel.v : MPVLogLevel.error,
+      ),
+    );
+    if (demo) {
+      // Nur im Demo-Modus: Wiedergabe im Protokoll nachvollziehen.
+      _subs.add(player.stream.log.listen((l) {
+        if (const {'vo', 'vo/gpu', 'vd', 'cplayer', 'ad', 'vo/mediacodec_embed', 'libmpv_render'}.contains(l.prefix) ||
+            l.level == 'error' ||
+            l.level == 'warn') {
+          debugPrint('noAd mpv [${l.prefix}] ${l.level}: ${l.text.trim()}');
+        }
+      }));
+      Timer.periodic(const Duration(seconds: 5), (_) {
+        final p = player.state;
+        debugPrint('noAd status: pos=${p.position.inSeconds}s spielt=${p.playing} lädt=${p.buffering} '
+            '${p.width}x${p.height} textur=${video.id.value} flaeche=${video.rect.value}');
+      });
+    }
     // Sicherheit: libmpv soll keine externen Programme (youtube-dl/yt-dlp) starten.
     final native = player.platform;
     if (native is NativePlayer) {
@@ -57,7 +77,12 @@ class AppState extends ChangeNotifier {
       if (sl != null && sl.isNotEmpty) native.setProperty('slang', sl).catchError((_) {});
     }
     recent = _storage.loadRecent();
-    video = VideoController(player);
+    const vo = String.fromEnvironment('NOAD_VO');
+    const hwdec = String.fromEnvironment('NOAD_HWDEC');
+    video = VideoController(
+      player,
+      configuration: VideoControllerConfiguration(vo: vo == '' ? null : vo, hwdec: hwdec == '' ? null : hwdec),
+    );
     // Auf dem Handy regeln Lautstärketasten und Wischgeste die Systemlautstärke.
     volume = isMobile ? 100 : _storage.volume;
     pipEnabled = _storage.pipEnabled;
