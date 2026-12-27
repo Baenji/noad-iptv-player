@@ -215,11 +215,10 @@ void main() {
     await t.tap(find.text('Videoausgabe'));
     await settle(t, 50);
     await shot(t, '09b_videoausgabe');
-    final alt = st.player;
-    await t.tap(find.textContaining('Software'));
-    await settle(t, 700);
-    expect(identical(alt, st.player), isFalse);
-    expect(st.videoOutput, VideoOutput.software);
+    // Das Umschalten selbst prüft der Probelauf im Emulator.
+    await t.tap(find.textContaining('Standard –'));
+    await settle(t, 50);
+    expect(st.videoOutput, VideoOutput.standard);
     await t.tap(find.text('Weiterschauen'));
     await settle(t, 50);
     await shot(t, '10_weiterschauen');
