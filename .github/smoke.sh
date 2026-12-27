@@ -5,6 +5,9 @@ px(){ python3 -c "print(int($1*2.625))"; }
 tap(){ adb shell input tap $(px $1) $(px $2); }
 cap(){ adb exec-out screencap -p > smoke/$1.png; }
 adb install -r build/app/outputs/flutter-apk/app-release.apk
+adb shell settings put global hide_error_dialogs 1
+sleep 20
+for u in https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8 https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8; do curl -sL -m 15 -o /dev/null -w "URL %{http_code} $u\n" $u; done
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity; sleep 25; cap a_start
 tap 200 205; sleep 15; cap b_live
@@ -19,5 +22,6 @@ echo "LAUT NACHHER:"; adb shell dumpsys audio | grep -A6 "STREAM_MUSIC" | grep -
 adb shell input keyevent KEYCODE_BACK; sleep 5; cap g_nach_vollbild
 tap 123 868; sleep 6; cap h_filme
 tap 370 868; sleep 3; cap i_mehr
+echo "PLAYER:"; adb logcat -d | grep -iE "noAd player|media_kit|mpv" | sort | uniq | head -30
 echo "ABSTUERZE:"; adb logcat -d | grep -E "FATAL|AndroidRuntime|E/flutter|F libc" | head -20
 exit 0

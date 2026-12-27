@@ -44,8 +44,8 @@ void main() {
   });
   tearDownAll(() => server.stop());
 
-  Source src({String id = 's1', String name = 'Demo'}) =>
-      Source(id: id, name: name, type: SourceType.xtream, server: server.url, user: 'benutzer', pass: 'geheim');
+  Source src({String id = 's1', String name = 'Demo', String user = 'benutzer'}) =>
+      Source(id: id, name: name, type: SourceType.xtream, server: server.url, user: user, pass: 'geheim');
   MediaItem live(int n, String name) => MediaItem(
       sourceId: 's1', section: Section.live, name: name, categoryId: '1', url: '${server.url}/live/benutzer/geheim/$n.ts');
 
@@ -56,7 +56,21 @@ void main() {
     t.view.viewPadding = const FakeViewPadding(top: 72, bottom: 40);
     addTearDown(t.view.reset);
     final m = t.binding.defaultBinaryMessenger;
-    m.setMockMethodCallHandler(const MethodChannel('com.alexmercerind/media_kit_video'), (_) async => null);
+    m.setMockMethodCallHandler(const MethodChannel('com.alexmercerind/media_kit_video'), (c) async {
+      // Wie das echte Plugin eine Textur melden, sonst wartet der Player ewig.
+      if (c.method == 'VideoOutputManager.Create') {
+        unawaited(m.handlePlatformMessage(
+          'com.alexmercerind/media_kit_video',
+          const StandardMethodCodec().encodeMethodCall(MethodCall('VideoOutput.Resize', {
+            'handle': int.parse(c.arguments['handle'] as String),
+            'id': 1,
+            'rect': {'left': 0, 'top': 0, 'width': 1, 'height': 1},
+          })),
+          (_) {},
+        ));
+      }
+      return null;
+    });
     m.setMockMethodCallHandler(const MethodChannel('noad/device'), (c) async {
       device.add('${c.method} ${c.arguments ?? ''}');
       return c.method.startsWith('get') ? 0.5 : null;
@@ -73,7 +87,7 @@ void main() {
     SharedPreferences.setMockInitialValues(empty
         ? {}
         : {
-            'sources': enc([src(), src(id: 's2', name: 'Sport-Paket')]),
+            'sources': enc([src(), src(id: 's2', name: 'Sport-Paket', user: 'sport')]),
             'lists': enc([
               UserList(id: 'fav', name: 'Favoriten', color: 0xFFF5B942, items: [live(1, 'Nordlicht HD'), live(2, 'Filmabend')]),
               UserList(id: 'l1', name: 'Sport', color: 0xFF7AA7FF, items: [live(8, 'Sportfeld 1'), live(9, 'Sportfeld 2'), live(10, 'Boxengasse TV')]),
@@ -100,7 +114,12 @@ void main() {
   }
 
   Future<void> shot(WidgetTester t, String name) async {
-    expect(t.takeException(), isNull, reason: 'Layoutfehler in $name');
+    final e = t.takeException();
+    if (e != null) {
+      // ignore: avoid_print
+      print('LAYOUT $name: ${e is FlutterError ? e.toStringDeep() : e}');
+      fail('Layoutfehler in $name');
+    }
     if (_shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/$name.png'));
   }
 
@@ -110,6 +129,8 @@ void main() {
       unawaited(st.player.dispose());
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
+    // Leerlauf-Timer offener Verbindungen ablaufen lassen
+    await t.pump(const Duration(seconds: 30));
   }
 
   testWidgets('Handy: Durchlauf aller Ansichten', (t) async {

@@ -28,7 +28,7 @@ class FakeXtream {
     if (r.uri.path != '/player_api.php') return;
     final q = r.uri.queryParameters;
     Object body;
-    if (q['username'] != 'benutzer' || q['password'] != 'geheim') {
+    if (!const ['benutzer', 'sport'].contains(q['username']) || q['password'] != 'geheim') {
       body = {'user_info': {'auth': 0}};
     } else {
       List<Map<String, String>> cats(List<String> names) =>

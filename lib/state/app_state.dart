@@ -70,11 +70,8 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }),
       player.stream.error.listen((e) {
-        if (current != null) {
-          buffering = false;
-          playerError = 'Stream konnte nicht abgespielt werden – Sender offline oder gesperrt.';
-          notifyListeners();
-        }
+        if (demo) debugPrint('noAd player: $e');
+        _onPlayerError();
       }),
       player.stream.position.listen(_onPosition),
       player.stream.tracks.listen((_) => notifyListeners()),
@@ -511,6 +508,8 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    _errorCheck?.cancel();
+    _lastPos = Duration.zero;
     current = item;
     currentSeriesName = seriesName ?? (item.section == Section.series ? openSeries?.name : null);
     playerError = null;
@@ -613,11 +612,13 @@ class AppState extends ChangeNotifier {
       }
       _saveProgressSoon(force: true);
     }
-    await player.stop();
+    // Erst die Anzeige schließen: Bei hängenden Streams kann das Stoppen dauern.
+    _errorCheck?.cancel();
     current = null;
     buffering = false;
     playerError = null;
     notifyListeners();
+    await player.stop();
   }
 
   late double volume;
@@ -680,7 +681,31 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Timer? _errorCheck;
+  Duration _lastPos = Duration.zero;
+
+  /// libmpv meldet auch Harmloses als Fehler (z. B. wenn es von der Hardware-
+  /// auf die Software-Dekodierung wechselt). Als Fehler gilt es deshalb erst,
+  /// wenn die Wiedergabe danach wirklich nicht vorankommt.
+  void _onPlayerError() {
+    final cur = current;
+    if (cur == null || playerError != null || (_errorCheck?.isActive ?? false)) return;
+    final before = player.state.position;
+    _errorCheck = Timer(const Duration(milliseconds: 2500), () {
+      if (current?.key != cur.key || player.state.position > before) return;
+      buffering = false;
+      playerError = 'Stream konnte nicht abgespielt werden – Sender offline oder gesperrt.';
+      notifyListeners();
+    });
+  }
+
   void _onPosition(Duration pos) {
+    // Läuft das Bild doch noch an, verschwindet die Meldung von selbst.
+    if (playerError != null && pos > _lastPos && pos > Duration.zero) {
+      playerError = null;
+      notifyListeners();
+    }
+    _lastPos = pos;
     final cur = current;
     if (cur == null || cur.isLive) return;
     final dur = player.state.duration;
