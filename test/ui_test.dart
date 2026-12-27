@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -91,8 +92,10 @@ void main() {
 
   /// Echte Zeit für Netzwerk, danach Bild aufbauen.
   Future<void> settle(WidgetTester t, [int ms = 500]) async {
-    await t.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
-    await t.pump();
+    for (var i = 0; i < ms; i += 50) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(milliseconds: 60));
+    }
     await t.pump(const Duration(milliseconds: 500));
   }
 
@@ -104,7 +107,7 @@ void main() {
   Future<void> close(WidgetTester t, AppState st) async {
     await t.pumpWidget(const SizedBox());
     await t.runAsync(() async {
-      await st.player.dispose();
+      unawaited(st.player.dispose());
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
   }
@@ -124,8 +127,7 @@ void main() {
 
     // Kategorie über die Auswahl von unten
     await t.tap(find.text('Kategorien'));
-    await t.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 2))
-        .catchError((_) => 0);
+    await settle(t, 50);
     await shot(t, '03_kategorien');
     await t.tap(find.text('Dokumentation').last);
     await settle(t, 50);

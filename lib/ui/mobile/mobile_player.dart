@@ -60,12 +60,15 @@ class _MobilePlayerBoxState extends State<MobilePlayerBox> {
           bottom: false,
           child: AspectRatio(
             aspectRatio: 16 / 9,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _toggle,
-              onDoubleTap: () => enterFullscreen(st),
-              child: Stack(fit: StackFit.expand, children: [
+            // Gesten liegen unter den Knöpfen, sonst warten diese auf einen Doppeltipp.
+            child: Stack(fit: StackFit.expand, children: [
                 if (!st.fullscreen && !st.pip) const VideoSurface() else const ColoredBox(color: Colors.black),
+                if (st.playerError == null)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _toggle,
+                    onDoubleTap: () => enterFullscreen(st),
+                  ),
                 AnimatedOpacity(
                   opacity: _visible || !st.player.state.playing ? 1 : 0,
                   duration: const Duration(milliseconds: 180),
@@ -98,7 +101,6 @@ class _MobilePlayerBoxState extends State<MobilePlayerBox> {
                   ),
                 ),
               ]),
-            ),
           ),
         ),
       ),
@@ -321,22 +323,24 @@ class _MobileFullscreenState extends State<MobileFullscreen> {
       final size = box.biggest;
       return Material(
         color: Colors.black,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _tap,
-          onDoubleTapDown: vod ? (d) => _tapPos = d.localPosition : null,
-          onDoubleTap: vod ? () => _doubleTap(st, size) : null,
-          onVerticalDragStart: (d) => _dragStart(d, size),
-          onVerticalDragUpdate: (d) => _dragUpdate(d, size),
-          onVerticalDragEnd: (_) => _dragEnd(),
-          onVerticalDragCancel: _dragEnd,
-          child: Stack(fit: StackFit.expand, children: [
+        child: Stack(fit: StackFit.expand, children: [
             const VideoSurface(),
+            if (st.playerError == null || _list)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _tap,
+                onDoubleTapDown: vod ? (d) => _tapPos = d.localPosition : null,
+                onDoubleTap: vod ? () => _doubleTap(st, size) : null,
+                onVerticalDragStart: (d) => _dragStart(d, size),
+                onVerticalDragUpdate: (d) => _dragUpdate(d, size),
+                onVerticalDragEnd: (_) => _dragEnd(),
+                onVerticalDragCancel: _dragEnd,
+              ),
             AnimatedOpacity(
-              opacity: _visible ? 1 : 0,
+              opacity: _visible || st.playerError != null ? 1 : 0,
               duration: const Duration(milliseconds: 180),
               child: IgnorePointer(
-                ignoring: !_visible,
+                ignoring: !_visible && st.playerError == null,
                 child: Stack(children: [
                   Positioned(
                     left: 0,
@@ -495,8 +499,7 @@ class _MobileFullscreenState extends State<MobileFullscreen> {
                   child: Text(_skip!, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 ),
               ),
-          ]),
-        ),
+        ]),
       );
     });
   }
