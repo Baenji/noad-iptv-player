@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack;
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../models.dart';
+import '../services/device.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import 'sidebar.dart';
@@ -13,6 +15,12 @@ import 'widgets.dart';
 
 Future<void> enterFullscreen(AppState st) async {
   st.setFullscreen(true);
+  if (isMobile) {
+    await SystemChrome.setPreferredOrientations(
+        [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    return;
+  }
   try {
     await windowManager.setFullScreen(true);
   } catch (_) {}
@@ -20,8 +28,15 @@ Future<void> enterFullscreen(AppState st) async {
 
 Future<void> exitFullscreen(AppState st) async {
   st.setFullscreen(false);
-  // Filme/Episoden aus Ansichten ohne Player: stoppen statt unsichtbar weiterlaufen.
-  if (st.current != null && !st.viewHasPlayer) st.stop();
+  // Filme/Episoden ohne sichtbaren Player stoppen statt unsichtbar weiterlaufen.
+  // Live-TV läuft im Mini-Player weiter.
+  final cur = st.current;
+  if (cur != null && !cur.isLive && (isMobile || !st.viewHasPlayer)) st.stop();
+  if (isMobile) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    return;
+  }
   try {
     await windowManager.setFullScreen(false);
   } catch (_) {}
@@ -37,7 +52,7 @@ class VideoSurface extends StatelessWidget {
     return Stack(fit: StackFit.expand, children: [
       const ColoredBox(color: Colors.black),
       if (st.current != null)
-        Video(controller: st.video, controls: NoVideoControls, fill: Colors.black),
+        Video(key: ObjectKey(st.video), controller: st.video, controls: NoVideoControls, fill: Colors.black),
       if (st.current != null && st.buffering && st.playerError == null)
         const Center(
           child: SizedBox(width: 36, height: 36, child: CircularProgressIndicator(strokeWidth: 3, color: C.accent)),
@@ -105,13 +120,13 @@ class PlayerPanel extends StatelessWidget {
                       const TrackButton(size: 36),
                       const SizedBox(width: 8),
                     ],
-                    _OverlayButton(
+                    OverlayButton(
                       icon: st.player.state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       tooltip: 'Pause / Weiter (Leertaste)',
                       onTap: st.togglePlay,
                     ),
                     const SizedBox(width: 8),
-                    _OverlayButton(
+                    OverlayButton(
                       icon: Icons.fullscreen_rounded,
                       tooltip: 'Vollbild (F)',
                       onTap: () => enterFullscreen(st),
@@ -124,7 +139,7 @@ class PlayerPanel extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         if (cur != null) _NowInfo(item: cur),
-        if (cur != null && !cur.isLive) ...[const SizedBox(height: 14), const _SeekBar()],
+        if (cur != null && !cur.isLive) ...[const SizedBox(height: 14), const SeekBar()],
         const Spacer(),
         const Wrap(spacing: 18, runSpacing: 6, children: [
           _Key('Leertaste', 'Pause'),
@@ -190,15 +205,15 @@ class _NowInfo extends StatelessWidget {
 }
 
 /// Spulbalken für Filme/Episoden.
-class _SeekBar extends StatefulWidget {
-  const _SeekBar({this.light = false});
+class SeekBar extends StatefulWidget {
+  const SeekBar({super.key, this.light = false});
   final bool light;
 
   @override
-  State<_SeekBar> createState() => _SeekBarState();
+  State<SeekBar> createState() => _SeekBarState();
 }
 
-class _SeekBarState extends State<_SeekBar> {
+class _SeekBarState extends State<SeekBar> {
   double? _drag;
 
   @override
@@ -246,8 +261,8 @@ class _Key extends StatelessWidget {
       );
 }
 
-class _OverlayButton extends StatelessWidget {
-  const _OverlayButton({required this.icon, required this.onTap, required this.tooltip, this.size = 36, this.color});
+class OverlayButton extends StatelessWidget {
+  const OverlayButton({super.key, required this.icon, required this.onTap, required this.tooltip, this.size = 36, this.color});
   final IconData icon;
   final VoidCallback onTap;
   final String tooltip;
@@ -345,7 +360,7 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
                       ),
                     ),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      _OverlayButton(
+                      OverlayButton(
                         icon: Icons.arrow_back_rounded,
                         tooltip: 'Zurück (Esc)',
                         size: 44,
@@ -388,11 +403,11 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
                       ),
                     ),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      if (cur != null && !cur.isLive) const _SeekBar(light: true),
+                      if (cur != null && !cur.isLive) const SeekBar(light: true),
                       const SizedBox(height: 10),
                       Row(children: [
                         if (st.zapList.length > 1)
-                          _OverlayButton(
+                          OverlayButton(
                             icon: Icons.keyboard_arrow_up_rounded,
                             tooltip: 'Vorheriger (↑)',
                             size: 48,
@@ -418,7 +433,7 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
                         ),
                         const SizedBox(width: 12),
                         if (st.zapList.length > 1)
-                          _OverlayButton(
+                          OverlayButton(
                             icon: Icons.keyboard_arrow_down_rounded,
                             tooltip: 'Nächster (↓)',
                             size: 48,
@@ -432,7 +447,7 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
                         ],
                         if (cur != null) ...[
                           const SizedBox(width: 8),
-                          _OverlayButton(
+                          OverlayButton(
                             icon: st.isFavorite(cur) ? Icons.star_rounded : Icons.star_outline_rounded,
                             color: C.star,
                             tooltip: 'Favorit',
@@ -443,7 +458,7 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
                         if (cur != null) ...[
                           const SizedBox(width: 8),
                           Builder(
-                            builder: (bctx) => _OverlayButton(
+                            builder: (bctx) => OverlayButton(
                               icon: Icons.playlist_add_rounded,
                               tooltip: 'Zu Liste…',
                               size: 44,
@@ -457,7 +472,7 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
                         ],
                         if (st.zapList.length > 1) ...[
                           const SizedBox(width: 8),
-                          _OverlayButton(
+                          OverlayButton(
                             icon: Icons.format_list_bulleted_rounded,
                             tooltip: 'Liste (Z)',
                             size: 44,
@@ -465,7 +480,7 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
                           ),
                         ],
                         const SizedBox(width: 8),
-                        _OverlayButton(
+                        OverlayButton(
                           icon: Icons.fullscreen_exit_rounded,
                           tooltip: 'Vollbild beenden (Esc)',
                           size: 44,
@@ -475,7 +490,7 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
                     ]),
                   ),
                 ),
-                if (_zapOpen) Positioned(right: 36, top: 120, bottom: 150, child: _ZapPanel(onPick: _poke)),
+                if (_zapOpen) Positioned(right: 36, top: 120, bottom: 150, child: ZapPanel(onPick: _poke)),
               ]),
             ),
           ),
@@ -485,8 +500,8 @@ class _FullscreenPlayerState extends State<FullscreenPlayer> {
   }
 }
 
-class _ZapPanel extends StatelessWidget {
-  const _ZapPanel({required this.onPick});
+class ZapPanel extends StatelessWidget {
+  const ZapPanel({super.key, required this.onPick});
   final VoidCallback onPick;
 
   @override
@@ -655,7 +670,7 @@ class TrackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Builder(
-        builder: (ctx) => _OverlayButton(
+        builder: (ctx) => OverlayButton(
           icon: Icons.subtitles_outlined,
           tooltip: 'Tonspur & Untertitel',
           size: size,

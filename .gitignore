@@ -16,3 +16,10 @@ macos/Pods/
 windows/flutter/ephemeral/
 **/xcuserdata/
 dist/
+android/key.properties
+*.jks
+*.keystore
+test/shots/
+test/failures/
+android/.gradle/
+android/local.properties

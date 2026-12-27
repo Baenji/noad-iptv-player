@@ -76,6 +76,12 @@ class Storage {
   double get volume => _prefs.getDouble('volume') ?? 80;
   set volume(double v) => _prefs.setDouble('volume', v);
 
+  String? get videoOutput => _prefs.getString('videoOutput');
+  set videoOutput(String? v) => v == null ? _prefs.remove('videoOutput') : _prefs.setString('videoOutput', v);
+
+  bool get pipEnabled => _prefs.getBool('pipEnabled') ?? true;
+  set pipEnabled(bool v) => _prefs.setBool('pipEnabled', v);
+
   double? paneWidth(String id) => _prefs.getDouble('pane_$id');
   void setPaneWidth(String id, double w) => _prefs.setDouble('pane_$id', w);
 

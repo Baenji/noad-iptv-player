@@ -38,6 +38,7 @@ Future<UpdateInfo?> checkForUpdate(String current) async {
       final url = (a['browser_download_url'] ?? '').toString();
       if (!isTrustedUrl(url)) continue;
       if (Platform.isWindows && name.endsWith('.exe')) download = url;
+      if (Platform.isAndroid && name.endsWith('.apk')) download = url;
       if (Platform.isMacOS && name.contains('macos') && name.endsWith('.zip')) download = url;
     }
     return UpdateInfo(version: latest, downloadUrl: download, pageUrl: page);

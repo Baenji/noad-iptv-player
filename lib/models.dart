@@ -109,6 +109,18 @@ class MediaItem {
   /// Eindeutiger Schlüssel für Listen und Fortschritt.
   String get key => url ?? 'series:$sourceId:$seriesId';
 
+  MediaItem withSource(String id) => MediaItem(
+        sourceId: id,
+        section: section,
+        name: name,
+        categoryId: categoryId,
+        url: url,
+        logo: logo,
+        seriesId: seriesId,
+        meta: meta,
+        headers: headers,
+      );
+
   Map<String, dynamic> toJson() => {
         'sourceId': sourceId,
         'section': section.name,

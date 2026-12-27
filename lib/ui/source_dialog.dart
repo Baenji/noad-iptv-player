@@ -1,23 +1,43 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../services/device.dart';
 import '../services/net.dart';
+import '../services/playlist_files.dart';
 import '../theme.dart';
 import 'widgets.dart';
 
-Future<void> showSourceDialog(BuildContext context, {Source? existing}) => showDialog(
-      context: context,
-      builder: (_) => SourceDialog(existing: existing),
-    );
+Future<void> showSourceDialog(BuildContext context, {Source? existing}) => isMobile
+    ? Navigator.of(context).push(MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => Scaffold(
+          appBar: AppBar(backgroundColor: C.bg, surfaceTintColor: Colors.transparent),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: SourceDialog(existing: existing, page: true),
+            ),
+          ),
+        ),
+      ))
+    : showDialog(
+        context: context,
+        builder: (_) => SourceDialog(existing: existing),
+      );
 
 /// Quelle hinzufügen oder bearbeiten (Xtream, M3U-Link, M3U-Datei).
 class SourceDialog extends StatefulWidget {
-  const SourceDialog({super.key, this.existing, this.embedded = false});
+  const SourceDialog({super.key, this.existing, this.embedded = false, this.page = false});
   final Source? existing;
 
   /// true: im Onboarding ohne Dialog-Rahmen anzeigen.
   final bool embedded;
+
+  /// true: Inhalt einer eigenen Seite (Handy), ebenfalls ohne Dialog-Rahmen.
+  final bool page;
 
   @override
   State<SourceDialog> createState() => _SourceDialogState();
@@ -131,6 +151,13 @@ class _SourceDialogState extends State<SourceDialog> {
     }
   }
 
+  /// Handy: ein Knopf, der prüft und bei Erfolg speichert.
+  Future<void> _testAndSave() async {
+    FocusScope.of(context).unfocus();
+    await _test();
+    if (mounted && _testOk != null) _save();
+  }
+
   void _save() {
     _collect();
     final err = _validate();
@@ -148,15 +175,28 @@ class _SourceDialogState extends State<SourceDialog> {
   }
 
   Future<void> _pickFile() async {
+    // Android kennt den Dateityp .m3u nicht zuverlässig, deshalb dort alle Dateien zeigen.
     final r = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['m3u', 'm3u8'],
+      type: isMobile ? FileType.any : FileType.custom,
+      allowedExtensions: isMobile ? null : ['m3u', 'm3u8'],
       dialogTitle: 'Playlist auswählen',
     );
-    final path = r?.files.single.path;
-    if (path != null) {
+    var path = r?.files.single.path;
+    if (path != null && isMobile) {
+      try {
+        if (_name.text.trim().isEmpty) {
+          _name.text = r!.files.single.name.replaceAll(RegExp(r'\.m3u8?$'), '');
+        }
+        path = await storePlaylist(s.id, await File(path).readAsBytes());
+      } catch (e) {
+        if (mounted) setState(() => _error = friendlyError(e));
+        return;
+      }
+    }
+    final chosen = path;
+    if (chosen != null && mounted) {
       setState(() {
-        s.path = path;
+        s.path = chosen;
         _error = null;
       });
     }
@@ -170,7 +210,10 @@ class _SourceDialogState extends State<SourceDialog> {
       TextField(
         controller: c,
         obscureText: obscure,
-        onSubmitted: (_) => _save(),
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: c == _server || c == _url ? TextInputType.url : null,
+        onSubmitted: (_) => isMobile ? _testAndSave() : _save(),
         onChanged: (_) {
           if (_error != null || _testOk != null) {
             setState(() {
@@ -188,10 +231,18 @@ class _SourceDialogState extends State<SourceDialog> {
     ]);
   }
 
+  Widget _passField() => _field('Passwort', _pass,
+      obscure: !_showPass,
+      suffix: IconButton(
+        tooltip: _showPass ? 'Passwort verbergen' : 'Passwort anzeigen',
+        icon: Icon(_showPass ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18, color: C.muted),
+        onPressed: () => setState(() => _showPass = !_showPass),
+      ));
+
   @override
   Widget build(BuildContext context) {
     final types = [
-      (SourceType.xtream, 'Xtream Codes'),
+      (SourceType.xtream, isMobile ? 'Xtream' : 'Xtream Codes'),
       (SourceType.m3uUrl, 'M3U-Link'),
       (SourceType.m3uFile, 'M3U-Datei'),
     ];
@@ -199,9 +250,11 @@ class _SourceDialogState extends State<SourceDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(widget.existing == null ? 'Quelle hinzufügen' : 'Quelle bearbeiten',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 18),
+        if (!(isMobile && widget.embedded)) ...[
+          Text(widget.existing == null ? 'Quelle hinzufügen' : 'Quelle bearbeiten',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 18),
+        ],
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(10)),
@@ -209,7 +262,7 @@ class _SourceDialogState extends State<SourceDialog> {
             for (final (t, label) in types)
               Expanded(
                 child: Tile(
-                  height: 36,
+                  height: isMobile ? 44 : 36,
                   radius: 7,
                   selected: s.type == t,
                   accentBar: false,
@@ -237,20 +290,16 @@ class _SourceDialogState extends State<SourceDialog> {
         if (s.type == SourceType.xtream) ...[
           _field('Server-URL', _server, hint: 'http://anbieter.example:8080', help: 'Mit Port, ohne /player_api.php'),
           const SizedBox(height: 16),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: _field('Benutzername', _user)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _field('Passwort', _pass,
-                  obscure: !_showPass,
-                  suffix: IconButton(
-                    tooltip: _showPass ? 'Passwort verbergen' : 'Passwort anzeigen',
-                    icon: Icon(_showPass ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                        size: 18, color: C.muted),
-                    onPressed: () => setState(() => _showPass = !_showPass),
-                  )),
-            ),
-          ]),
+          if (isMobile) ...[
+            _field('Benutzername', _user),
+            const SizedBox(height: 16),
+            _passField(),
+          ] else
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: _field('Benutzername', _user)),
+              const SizedBox(width: 12),
+              Expanded(child: _passField()),
+            ]),
         ],
         if (s.type == SourceType.m3uUrl) ...[
           _field('Playlist-Link', _url, hint: 'https://…/playlist.m3u'),
@@ -292,7 +341,24 @@ class _SourceDialogState extends State<SourceDialog> {
           _Notice(ok: _error == null, text: _error ?? _testOk!),
         ],
         const SizedBox(height: 20),
-        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        if (isMobile) ...[
+          SizedBox(
+            height: 52,
+            child: PrimaryButton(
+              label: _testing
+                  ? 'Verbindung wird geprüft…'
+                  : (widget.existing == null ? 'Testen und hinzufügen' : 'Testen und speichern'),
+              busy: _testing,
+              onPressed: _testAndSave,
+            ),
+          ),
+          if (_error != null && !_testing)
+            TextButton(
+              onPressed: _save,
+              child: const Text('Trotzdem speichern', style: TextStyle(color: C.text2)),
+            ),
+        ] else
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           if (!widget.embedded)
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -315,7 +381,7 @@ class _SourceDialogState extends State<SourceDialog> {
       ],
     );
 
-    if (widget.embedded) return content;
+    if (widget.embedded || widget.page) return content;
     return Dialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),

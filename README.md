@@ -4,11 +4,11 @@
 
 # noAd IPTV Player
 
-**Ein schlanker, werbefreier IPTV-Player für Windows und macOS.**
+**Ein schlanker, werbefreier IPTV-Player für Windows, macOS und Android.**
 Live-TV, Filme und Serien aus deinen Xtream- und M3U-Zugängen – in einer aufgeräumten, schnellen Oberfläche.
 
 [![Neueste Version](https://img.shields.io/github/v/release/Baenji/noad-iptv-player?label=Version&color=3EE0B0&labelColor=0F1E1A)](https://github.com/Baenji/noad-iptv-player/releases/latest)
-[![Plattformen](https://img.shields.io/badge/Plattform-Windows%20%7C%20macOS-3EE0B0?labelColor=0F1E1A)](#herunterladen)
+[![Plattformen](https://img.shields.io/badge/Plattform-Windows%20%7C%20macOS%20%7C%20Android-3EE0B0?labelColor=0F1E1A)](#herunterladen)
 [![Downloads](https://img.shields.io/github/downloads/Baenji/noad-iptv-player/total?label=Downloads&color=3EE0B0&labelColor=0F1E1A)](https://github.com/Baenji/noad-iptv-player/releases)
 
 [**Herunterladen**](https://github.com/Baenji/noad-iptv-player/releases/latest) · [Funktionen](#funktionen) · [Installation](#herunterladen) · [Tastenkürzel](#tastenkürzel) · [FAQ](#häufige-fragen)
@@ -33,6 +33,8 @@ Live-TV, Filme und Serien aus deinen Xtream- und M3U-Zugängen – in einer aufg
 | **Starker Player** | Basiert auf libmpv: spielt praktisch jedes Format, ohne dass VLC installiert sein muss. |
 | **Für Tastatur gemacht** | Mit ↑ / ↓ durch die Sender zappen, Vollbild mit F, Suche mit ⌘/Strg + K. |
 | **Aufgeräumt** | Dunkles Design, einklappbare Seitenleiste, frei verstellbare Spalten – keine Werbung, kein Tracking. |
+| **Umziehen leicht gemacht** | Quellen, Favoriten, Listen und „Weiterschauen“ als verschlüsselte Datei auf ein anderes Gerät übertragen. |
+| **Bild-in-Bild** (Android) | Der Sender läuft klein weiter, während du andere Apps nutzt. |
 | **Automatische Updates** | Die App meldet sich, sobald eine neue Version verfügbar ist. |
 
 <br>
@@ -81,6 +83,15 @@ Die aktuelle Version findest du immer unter **[Releases](https://github.com/Baen
 
 **Update:** Neue App in „Programme“ ziehen und die alte ersetzen – deine Daten bleiben erhalten.
 
+### Android (ab Version 7, 64 Bit)
+
+1. Lade **`noAd-IPTV-Android-x.y.z.apk`** auf dem Handy herunter und tippe die Datei an.
+2. Erlaube deinem Browser einmalig das **Installieren unbekannter Apps**.
+3. Auf Samsung-Geräten blockiert eventuell der **„Automatische Blocker“** die Installation
+   (Einstellungen → Sicherheit und Datenschutz). Schalte ihn dafür kurz aus und danach wieder ein.
+
+**Update:** Neue APK herunterladen und darüber installieren – deine Daten bleiben erhalten.
+
 ### Loslegen
 
 Beim ersten Start fragt noAd nach deiner Quelle:
@@ -90,6 +101,14 @@ Beim ersten Start fragt noAd nach deiner Quelle:
 - **M3U-Datei** – eine lokale `.m3u`/`.m3u8`-Datei
 
 Mit **„Verbindung testen“** siehst du vor dem Speichern, ob alles passt.
+
+### Daten auf ein anderes Gerät übertragen
+
+1. Auf dem alten Gerät **„Sichern & übertragen“** (Seitenleiste) bzw. **Mehr → Exportieren** (Android) öffnen und ein Passwort vergeben.
+2. Die `.noad`-Datei auf das neue Gerät bringen, z. B. per Quick Share, USB oder Cloud.
+3. Dort **Importieren** wählen und das Passwort eingeben.
+
+Die Datei ist mit AES-256 verschlüsselt. Ohne das Passwort lässt sie sich nicht öffnen, auch nicht von uns.
 
 <br>
 
@@ -131,9 +150,15 @@ Meist ist der Sender beim Anbieter gerade offline oder dein Zugang erlaubt nur e
 </details>
 
 <details>
-<summary><b>Gibt es noAd auch für Android oder iPhone?</b></summary>
+<summary><b>Auf Android höre ich Ton, sehe aber kein Bild</b></summary>
 <br>
-Eine Handy-Version ist geplant.
+Stelle unter „Mehr → Videoausgabe“ auf „Direkt“ um. Hilft das nicht, probiere „Software“.
+</details>
+
+<details>
+<summary><b>Gibt es noAd auch für das iPhone?</b></summary>
+<br>
+Nein, derzeit nicht.
 </details>
 
 <br>

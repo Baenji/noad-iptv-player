@@ -1,18 +1,23 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../models.dart';
+import '../services/device.dart';
 import '../services/m3u.dart';
 import '../services/net.dart';
+import '../services/playlist_files.dart';
 import '../services/storage.dart';
 import '../services/update.dart';
 import '../services/xtream.dart';
 
 /// Was in der Hauptfläche angezeigt wird.
-enum AppView { live, movie, series, resume, list, search }
+/// [more] gibt es nur auf dem Handy (Quellen, Einstellungen, Übertragen).
+enum AppView { live, movie, series, resume, list, search, more }
 
 enum LoadState { idle, loading, ready, error }
 
@@ -20,6 +25,17 @@ class SourceStatus {
   LoadState state = LoadState.idle;
   String? error;
   AccountInfo? account;
+}
+
+/// Wie Android das Bild ausgibt.
+enum VideoOutput {
+  standard('Standard', 'Für fast alle Geräte die beste Wahl'),
+  direct('Direkt', 'Hardware zeichnet direkt – hilft bei schwarzem Bild'),
+  software('Software', 'Ohne Hardware – braucht mehr Akku');
+
+  const VideoOutput(this.label, this.hint);
+  final String label;
+  final String hint;
 }
 
 class AppState extends ChangeNotifier {
@@ -40,6 +56,24 @@ class AppState extends ChangeNotifier {
         ? last
         : (sources.isNotEmpty ? sources.first.id : null);
 
+    recent = _storage.loadRecent();
+    // Auf dem Handy regeln Lautstärketasten und Wischgeste die Systemlautstärke.
+    volume = isMobile ? 100 : _storage.volume;
+    pipEnabled = _storage.pipEnabled;
+    sidebarCollapsed = _storage.sidebarCollapsed;
+    videoOutput = isAndroid
+        ? VideoOutput.values.firstWhere((v) => v.name == _storage.videoOutput, orElse: () => VideoOutput.standard)
+        : VideoOutput.standard;
+    _createPlayer();
+
+    for (final s in sources) {
+      loadSection(s, Section.live);
+    }
+    Future.delayed(const Duration(seconds: 3), checkUpdate);
+  }
+
+  /// Legt Player und Bildausgabe an (auch erneut, wenn die Ausgabe wechselt).
+  void _createPlayer() {
     player = Player(configuration: const PlayerConfiguration(title: 'noAd IPTV Player'));
     // Sicherheit: libmpv soll keine externen Programme (youtube-dl/yt-dlp) starten.
     final native = player.platform;
@@ -51,23 +85,29 @@ class AppState extends ChangeNotifier {
       final sl = _storage.subLang;
       if (sl != null && sl.isNotEmpty) native.setProperty('slang', sl).catchError((_) {});
     }
-    recent = _storage.loadRecent();
-    video = VideoController(player);
-    volume = _storage.volume;
-    sidebarCollapsed = _storage.sidebarCollapsed;
+    video = VideoController(
+      player,
+      configuration: switch (videoOutput) {
+        VideoOutput.standard => const VideoControllerConfiguration(),
+        VideoOutput.direct => const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec'),
+        VideoOutput.software => const VideoControllerConfiguration(hwdec: 'no'),
+      },
+    );
     player.setVolume(volume);
-    _subs.addAll([
+    _playerSubs.addAll([
       player.stream.playing.listen((_) => notifyListeners()),
       player.stream.buffering.listen((b) {
         buffering = b;
         notifyListeners();
       }),
-      player.stream.error.listen((e) {
-        if (current != null) {
-          playerError = 'Stream konnte nicht abgespielt werden – Sender offline oder gesperrt.';
-          notifyListeners();
-        }
-      }),
+      player.stream.error.listen((_) => _onPlayerError()),
+      if (isAndroid && videoOutput == VideoOutput.standard)
+        player.stream.log.listen((l) {
+          // Grafikausgabe nicht verfügbar: Ton liefe, das Bild bliebe schwarz.
+          if (l.prefix.startsWith('vo/gpu') && l.text.contains('Failed initializing any suitable GPU context')) {
+            setVideoOutput(VideoOutput.direct);
+          }
+        }),
       player.stream.position.listen(_onPosition),
       player.stream.tracks.listen((_) => notifyListeners()),
       player.stream.track.listen((_) => notifyListeners()),
@@ -79,11 +119,27 @@ class AppState extends ChangeNotifier {
         }
       }),
     ]);
+  }
 
-    for (final s in sources) {
-      loadSection(s, Section.live);
+  late VideoOutput videoOutput;
+
+  /// Wechselt die Bildausgabe und setzt die laufende Wiedergabe damit fort.
+  void setVideoOutput(VideoOutput v) {
+    if (v == videoOutput) return;
+    videoOutput = v;
+    _storage.videoOutput = v.name;
+    final old = player;
+    for (final s in _playerSubs) {
+      s.cancel();
     }
-    Future.delayed(const Duration(seconds: 3), checkUpdate);
+    _playerSubs.clear();
+    _createPlayer();
+    final cur = current;
+    notifyListeners();
+    if (cur != null) play(cur, seriesName: currentSeriesName);
+    // Nur anhalten statt freigeben: Das Freigeben kann die Oberfläche blockieren,
+    // wenn der Stream gerade hängt. Gewechselt wird ohnehin höchstens ein-, zweimal.
+    old.stop();
   }
 
   final String appVersion;
@@ -144,7 +200,7 @@ class AppState extends ChangeNotifier {
   }
 
   final Storage _storage;
-  final _subs = <StreamSubscription>[];
+  final _playerSubs = <StreamSubscription>[];
 
   // ---------------------------------------------------------------- Daten
   late List<Source> sources;
@@ -171,8 +227,8 @@ class AppState extends ChangeNotifier {
   String? seriesError;
 
   // --------------------------------------------------------------- Player
-  late final Player player;
-  late final VideoController video;
+  late Player player;
+  late VideoController video;
   MediaItem? current;
   String? currentSeriesName;
   bool buffering = false;
@@ -373,7 +429,7 @@ class AppState extends ChangeNotifier {
     if (q.trim().isNotEmpty) {
       if (view != AppView.search) {
         view = AppView.search;
-        _ensureAllLoaded();
+        ensureAllLoaded();
       }
     } else if (view == AppView.search) {
       view = AppView.live;
@@ -381,7 +437,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _ensureAllLoaded() {
+  void ensureAllLoaded() {
     for (final s in sources) {
       for (final sec in Section.values) {
         loadSection(s, sec);
@@ -390,8 +446,10 @@ class AppState extends ChangeNotifier {
   }
 
   /// Ergebnisse der globalen Suche, gruppiert nach Bereich.
-  Map<Section, List<MediaItem>> searchResults({int limit = 200}) {
-    final q = search.trim().toLowerCase();
+  Map<Section, List<MediaItem>> searchResults({int limit = 200}) => searchFor(search, limit: limit);
+
+  Map<Section, List<MediaItem>> searchFor(String query, {int limit = 200}) {
+    final q = query.trim().toLowerCase();
     final out = <Section, List<MediaItem>>{for (final s in Section.values) s: []};
     if (q.isEmpty) return out;
     for (final src in sources) {
@@ -501,9 +559,12 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    _errorCheck?.cancel();
+    _lastPos = Duration.zero;
     current = item;
     currentSeriesName = seriesName ?? (item.section == Section.series ? openSeries?.name : null);
     playerError = null;
+    buffering = true; // sofort „lädt“ zeigen, bis der Player sich meldet
     _pendingSeek = null;
     if (!item.isLive) {
       final p = progress[item.key];
@@ -602,10 +663,13 @@ class AppState extends ChangeNotifier {
       }
       _saveProgressSoon(force: true);
     }
-    await player.stop();
+    // Erst die Anzeige schließen: Bei hängenden Streams kann das Stoppen dauern.
+    _errorCheck?.cancel();
     current = null;
+    buffering = false;
     playerError = null;
     notifyListeners();
+    await player.stop();
   }
 
   late double volume;
@@ -668,7 +732,31 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Timer? _errorCheck;
+  Duration _lastPos = Duration.zero;
+
+  /// libmpv meldet auch Harmloses als Fehler (z. B. wenn es von der Hardware-
+  /// auf die Software-Dekodierung wechselt). Als Fehler gilt es deshalb erst,
+  /// wenn die Wiedergabe danach wirklich nicht vorankommt.
+  void _onPlayerError() {
+    final cur = current;
+    if (cur == null || playerError != null || (_errorCheck?.isActive ?? false)) return;
+    final before = player.state.position;
+    _errorCheck = Timer(const Duration(milliseconds: 2500), () {
+      if (current?.key != cur.key || player.state.position > before) return;
+      buffering = false;
+      playerError = 'Stream konnte nicht abgespielt werden – Sender offline oder gesperrt.';
+      notifyListeners();
+    });
+  }
+
   void _onPosition(Duration pos) {
+    // Läuft das Bild doch noch an, verschwindet die Meldung von selbst.
+    if (playerError != null && pos > _lastPos && pos > Duration.zero) {
+      playerError = null;
+      notifyListeners();
+    }
+    _lastPos = pos;
     final cur = current;
     if (cur == null || cur.isLive) return;
     final dur = player.state.duration;
@@ -747,6 +835,165 @@ class AppState extends ChangeNotifier {
     return 'Playlist gelesen · ${_fmtNum(n)} Einträge';
   }
 
+  // --------------------------------------------- Bild-in-Bild, Hintergrund
+  late bool pipEnabled;
+
+  /// Läuft die App gerade als kleines Bild-in-Bild-Fenster?
+  bool pip = false;
+
+  void setPipEnabled(bool v) {
+    pipEnabled = v;
+    _storage.pipEnabled = v;
+    notifyListeners();
+  }
+
+  void setPip(bool v) {
+    pip = v;
+    notifyListeners();
+  }
+
+  MediaItem? _suspended;
+
+  /// App ist nicht mehr sichtbar. Live-Streams werden beendet, damit sie nicht
+  /// unbemerkt Daten verbrauchen und den Zugang belegen; Filme pausieren.
+  Future<void> suspend() async {
+    final cur = current;
+    if (cur == null) return;
+    if (cur.isLive) {
+      _suspended = cur;
+      await player.stop();
+    } else {
+      await player.pause();
+      _saveProgressSoon(force: true);
+    }
+  }
+
+  /// App ist wieder sichtbar: unterbrochenen Sender fortsetzen.
+  void wake() {
+    final s = _suspended;
+    _suspended = null;
+    if (s != null && current?.key == s.key) play(s);
+  }
+
+  // ------------------------------------------------- Sicherung übertragen
+  /// Alles, was auf ein anderes Gerät mitkommen soll.
+  Future<Map<String, dynamic>> exportData() async {
+    final playlists = <String, String>{};
+    for (final s in sources) {
+      if (s.type != SourceType.m3uFile) continue;
+      try {
+        playlists[s.id] = base64Encode(await File(s.path).readAsBytes());
+      } catch (_) {
+        // Datei nicht mehr da: Quelle trotzdem mitnehmen.
+      }
+    }
+    return {
+      'version': 1,
+      'created': DateTime.now().toIso8601String(),
+      'sources': [for (final s in sources) s.toJson()],
+      'playlists': playlists,
+      'lists': [for (final l in lists) l.toJson()],
+      'progress': [for (final p in progress.values) p.toJson()],
+      'recent': [for (final r in recent) r.toJson()],
+      if (_storage.audioLang != null) 'audioLang': _storage.audioLang,
+      if (_storage.subLang != null) 'subLang': _storage.subLang,
+    };
+  }
+
+  static bool _sameAccess(Source a, Source b) =>
+      a.type == b.type &&
+      switch (a.type) {
+        SourceType.xtream => a.user == b.user &&
+            XtreamClient.normalizeServer(a.server) == XtreamClient.normalizeServer(b.server),
+        SourceType.m3uUrl => a.url == b.url,
+        SourceType.m3uFile => false,
+      };
+
+  /// Fügt eine Sicherung zu den vorhandenen Daten hinzu, ohne etwas zu löschen.
+  Future<String> importData(Map<String, dynamic> d) async {
+    List<Map<String, dynamic>> maps(String key) => [
+          for (final e in (d[key] as List? ?? const []))
+            if (e is Map) Map<String, dynamic>.from(e),
+        ];
+    final playlists = d['playlists'] as Map? ?? const {};
+
+    // Alles zuerst einlesen: Ist die Datei fehlerhaft, bleibt der Bestand unberührt.
+    final inSources = maps('sources').map(Source.fromJson).toList();
+    final inLists = maps('lists').map(UserList.fromJson).toList();
+    final inProgress = maps('progress').map(Progress.fromJson).toList();
+    final inRecent = maps('recent').map(MediaItem.fromJson).toList();
+
+    final ids = <String, String>{};
+    final changed = <Source>[];
+    for (final s in inSources) {
+      if (s.type == SourceType.m3uFile && playlists[s.id] is String) {
+        s.path = await storePlaylist(s.id, base64Decode(playlists[s.id] as String));
+      }
+      final byId = sources.indexWhere((e) => e.id == s.id);
+      final same = sources.indexWhere((e) => _sameAccess(e, s));
+      if (byId >= 0) {
+        sources[byId] = s;
+        changed.add(s);
+      } else if (same >= 0) {
+        ids[s.id] = sources[same].id; // gleicher Zugang ist schon eingerichtet
+      } else {
+        sources.add(s);
+        changed.add(s);
+      }
+    }
+    MediaItem map(MediaItem i) => ids.containsKey(i.sourceId) ? i.withSource(ids[i.sourceId]!) : i;
+
+    var added = 0;
+    for (final l in inLists) {
+      var target = lists.indexWhere((e) => e.id == l.id);
+      if (target < 0) target = lists.indexWhere((e) => !e.isFavorites && e.name == l.name);
+      if (target < 0) {
+        lists.add(UserList(id: l.id, name: l.name, color: l.color));
+        target = lists.length - 1;
+      }
+      for (final i in l.items.map(map)) {
+        if (!lists[target].contains(i)) {
+          lists[target].items.add(i);
+          added++;
+        }
+      }
+    }
+    for (final p in inProgress) {
+      final item = map(p.item);
+      final old = progress[item.key];
+      if (old == null || p.updated.isAfter(old.updated)) {
+        progress[item.key] = Progress(
+          item: item,
+          position: p.position,
+          duration: p.duration,
+          updated: p.updated,
+          seriesName: p.seriesName,
+        );
+      }
+    }
+    for (final r in inRecent.map(map)) {
+      if (recent.length < _recentMax && recent.every((e) => e.key != r.key)) recent.add(r);
+    }
+    if (d['audioLang'] is String) _storage.audioLang ??= d['audioLang'] as String;
+    if (d['subLang'] is String) _storage.subLang ??= d['subLang'] as String;
+
+    await _storage.saveSources(sources);
+    await _storage.saveLists(lists);
+    await _storage.saveProgress(progress.values);
+    await _storage.saveRecent(recent);
+
+    if (currentSourceId == null && sources.isNotEmpty) {
+      currentSourceId = sources.first.id;
+      _storage.lastSourceId = currentSourceId;
+    }
+    for (final s in changed) {
+      reloadSource(s);
+    }
+    notifyListeners();
+    return '${changed.length} ${changed.length == 1 ? 'Quelle' : 'Quellen'} und '
+        '$added ${added == 1 ? 'Listeneintrag' : 'Listeneinträge'} übernommen';
+  }
+
   // -------------------------------------------------------------- Listen
   bool isFavorite(MediaItem item) => favorites.contains(item);
 
@@ -804,7 +1051,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
-    for (final s in _subs) {
+    for (final s in _playerSubs) {
       s.cancel();
     }
     player.dispose();

@@ -6,9 +6,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'services/device.dart';
 import 'services/storage.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
+import 'ui/mobile/mobile_shell.dart';
 import 'ui/shell.dart';
 import 'ui/widgets.dart';
 
@@ -78,7 +80,8 @@ class NoAdApp extends StatelessWidget {
         title: 'noAd IPTV Player',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
-        home: const Scaffold(body: Shell()),
+        builder: isMobile ? (_, child) => MobileHost(child: child!) : null,
+        home: isMobile ? const MobileShell() : const Scaffold(body: Shell()),
       ),
     );
   }
