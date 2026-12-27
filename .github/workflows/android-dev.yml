@@ -1,0 +1,38 @@
+name: Android (Entwicklung)
+# Vorübergehend, nur auf dem Branch android: Analyse, Tests, Bilder, APK.
+on:
+  push:
+    branches: [android]
+permissions:
+  contents: read
+concurrency:
+  group: android-dev
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libmpv2 imagemagick >/dev/null
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test --no-pub --update-goldens
+        env: {NOAD_SHOTS: '1'}
+      - name: Bilder ins Log
+        if: always()
+        run: |
+          cd test/shots 2>/dev/null || exit 0
+          for f in *.png; do echo "IMGBEGIN $f"; convert "$f" -resize 50% -quality 72 jpg:- | base64 -w 3000; echo "IMGEND"; done
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - run: flutter pub get
+      - run: flutter build apk --release --target-platform android-arm64
+      - run: ls -la build/app/outputs/flutter-apk/

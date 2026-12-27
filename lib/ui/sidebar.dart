@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import 'backup_dialogs.dart';
 import 'source_dialog.dart';
 import 'widgets.dart';
 
@@ -65,6 +66,12 @@ class Sidebar extends StatelessWidget {
                 _Group(c: c, label: 'Quellen'),
                 for (final s in st.sources) _SourceItem(c: c, source: s),
                 _AddButton(c: c, label: 'Quelle hinzufügen', onTap: () => showSourceDialog(context)),
+                _AddButton(
+                  c: c,
+                  icon: Icons.import_export_rounded,
+                  label: 'Sichern & übertragen',
+                  onTap: () => showTransferDialog(context),
+                ),
                 const SizedBox(height: 16),
               ],
             ),
@@ -372,7 +379,8 @@ class _SourceItemState extends State<_SourceItem> {
 }
 
 class _AddButton extends StatelessWidget {
-  const _AddButton({required this.c, required this.label, required this.onTap});
+  const _AddButton({required this.c, required this.label, required this.onTap, this.icon = Icons.add_rounded});
+  final IconData icon;
   final bool c;
   final String label;
   final VoidCallback onTap;
@@ -384,9 +392,9 @@ class _AddButton extends StatelessWidget {
         padding: c ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 10),
         onTap: onTap,
         child: c
-            ? const Center(child: Icon(Icons.add_rounded, size: 20, color: C.faint))
+            ? Center(child: Icon(icon, size: 20, color: C.faint))
             : Row(children: [
-                const SizedBox(width: 19, child: Icon(Icons.add, size: 17, color: C.faint)),
+                SizedBox(width: 19, child: Icon(icon, size: 17, color: C.faint)),
                 const SizedBox(width: 12),
                 Expanded(child: Text(label, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.faint))),
               ]),

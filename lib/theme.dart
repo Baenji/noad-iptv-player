@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'services/device.dart';
+
 /// Farben aus dem Design (dunkel, Video im Mittelpunkt, Mint-Akzent).
 class C {
   static const bg = Color(0xFF0B0C0F);
@@ -60,18 +62,36 @@ ThemeData buildTheme() {
       textStyle: TextStyle(color: C.text, fontSize: 12),
       waitDuration: Duration(milliseconds: 500),
     ),
-    snackBarTheme: const SnackBarThemeData(
+    snackBarTheme: SnackBarThemeData(
       backgroundColor: C.surfaceHi,
-      contentTextStyle: TextStyle(color: C.text, fontSize: 14),
+      contentTextStyle: const TextStyle(color: C.text, fontSize: 14),
       actionTextColor: C.accent,
       behavior: SnackBarBehavior.floating,
-      width: 460,
+      width: isMobile ? null : 460,
     ),
     dialogTheme: const DialogThemeData(
       backgroundColor: Color(0xFF14161B),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(18)),
         side: BorderSide(color: Color(0xFF262A33)),
+      ),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: C.surface,
+      showDragHandle: true,
+      dragHandleColor: Color(0xFF454C59),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 12,
+          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
+          color: s.contains(WidgetState.selected) ? C.text : C.muted,
+        ),
+      ),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(size: 23, color: s.contains(WidgetState.selected) ? C.accent : C.muted),
       ),
     ),
     popupMenuTheme: const PopupMenuThemeData(

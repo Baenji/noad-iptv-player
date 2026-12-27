@@ -1,18 +1,23 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../models.dart';
+import '../services/device.dart';
 import '../services/m3u.dart';
 import '../services/net.dart';
+import '../services/playlist_files.dart';
 import '../services/storage.dart';
 import '../services/update.dart';
 import '../services/xtream.dart';
 
 /// Was in der Hauptfläche angezeigt wird.
-enum AppView { live, movie, series, resume, list, search }
+/// [more] gibt es nur auf dem Handy (Quellen, Einstellungen, Übertragen).
+enum AppView { live, movie, series, resume, list, search, more }
 
 enum LoadState { idle, loading, ready, error }
 
@@ -53,7 +58,9 @@ class AppState extends ChangeNotifier {
     }
     recent = _storage.loadRecent();
     video = VideoController(player);
-    volume = _storage.volume;
+    // Auf dem Handy regeln Lautstärketasten und Wischgeste die Systemlautstärke.
+    volume = isMobile ? 100 : _storage.volume;
+    pipEnabled = _storage.pipEnabled;
     sidebarCollapsed = _storage.sidebarCollapsed;
     player.setVolume(volume);
     _subs.addAll([
@@ -373,7 +380,7 @@ class AppState extends ChangeNotifier {
     if (q.trim().isNotEmpty) {
       if (view != AppView.search) {
         view = AppView.search;
-        _ensureAllLoaded();
+        ensureAllLoaded();
       }
     } else if (view == AppView.search) {
       view = AppView.live;
@@ -381,7 +388,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _ensureAllLoaded() {
+  void ensureAllLoaded() {
     for (final s in sources) {
       for (final sec in Section.values) {
         loadSection(s, sec);
@@ -390,8 +397,10 @@ class AppState extends ChangeNotifier {
   }
 
   /// Ergebnisse der globalen Suche, gruppiert nach Bereich.
-  Map<Section, List<MediaItem>> searchResults({int limit = 200}) {
-    final q = search.trim().toLowerCase();
+  Map<Section, List<MediaItem>> searchResults({int limit = 200}) => searchFor(search, limit: limit);
+
+  Map<Section, List<MediaItem>> searchFor(String query, {int limit = 200}) {
+    final q = query.trim().toLowerCase();
     final out = <Section, List<MediaItem>>{for (final s in Section.values) s: []};
     if (q.isEmpty) return out;
     for (final src in sources) {
@@ -745,6 +754,165 @@ class AppState extends ChangeNotifier {
     final all = await loadM3u(s);
     final n = all.values.fold<int>(0, (a, c) => a + c.items.length);
     return 'Playlist gelesen · ${_fmtNum(n)} Einträge';
+  }
+
+  // --------------------------------------------- Bild-in-Bild, Hintergrund
+  late bool pipEnabled;
+
+  /// Läuft die App gerade als kleines Bild-in-Bild-Fenster?
+  bool pip = false;
+
+  void setPipEnabled(bool v) {
+    pipEnabled = v;
+    _storage.pipEnabled = v;
+    notifyListeners();
+  }
+
+  void setPip(bool v) {
+    pip = v;
+    notifyListeners();
+  }
+
+  MediaItem? _suspended;
+
+  /// App ist nicht mehr sichtbar. Live-Streams werden beendet, damit sie nicht
+  /// unbemerkt Daten verbrauchen und den Zugang belegen; Filme pausieren.
+  Future<void> suspend() async {
+    final cur = current;
+    if (cur == null) return;
+    if (cur.isLive) {
+      _suspended = cur;
+      await player.stop();
+    } else {
+      await player.pause();
+      _saveProgressSoon(force: true);
+    }
+  }
+
+  /// App ist wieder sichtbar: unterbrochenen Sender fortsetzen.
+  void wake() {
+    final s = _suspended;
+    _suspended = null;
+    if (s != null && current?.key == s.key) play(s);
+  }
+
+  // ------------------------------------------------- Sicherung übertragen
+  /// Alles, was auf ein anderes Gerät mitkommen soll.
+  Future<Map<String, dynamic>> exportData() async {
+    final playlists = <String, String>{};
+    for (final s in sources) {
+      if (s.type != SourceType.m3uFile) continue;
+      try {
+        playlists[s.id] = base64Encode(await File(s.path).readAsBytes());
+      } catch (_) {
+        // Datei nicht mehr da: Quelle trotzdem mitnehmen.
+      }
+    }
+    return {
+      'version': 1,
+      'created': DateTime.now().toIso8601String(),
+      'sources': [for (final s in sources) s.toJson()],
+      'playlists': playlists,
+      'lists': [for (final l in lists) l.toJson()],
+      'progress': [for (final p in progress.values) p.toJson()],
+      'recent': [for (final r in recent) r.toJson()],
+      if (_storage.audioLang != null) 'audioLang': _storage.audioLang,
+      if (_storage.subLang != null) 'subLang': _storage.subLang,
+    };
+  }
+
+  static bool _sameAccess(Source a, Source b) =>
+      a.type == b.type &&
+      switch (a.type) {
+        SourceType.xtream => a.user == b.user &&
+            XtreamClient.normalizeServer(a.server) == XtreamClient.normalizeServer(b.server),
+        SourceType.m3uUrl => a.url == b.url,
+        SourceType.m3uFile => false,
+      };
+
+  /// Fügt eine Sicherung zu den vorhandenen Daten hinzu, ohne etwas zu löschen.
+  Future<String> importData(Map<String, dynamic> d) async {
+    List<Map<String, dynamic>> maps(String key) => [
+          for (final e in (d[key] as List? ?? const []))
+            if (e is Map) Map<String, dynamic>.from(e),
+        ];
+    final playlists = d['playlists'] as Map? ?? const {};
+
+    // Alles zuerst einlesen: Ist die Datei fehlerhaft, bleibt der Bestand unberührt.
+    final inSources = maps('sources').map(Source.fromJson).toList();
+    final inLists = maps('lists').map(UserList.fromJson).toList();
+    final inProgress = maps('progress').map(Progress.fromJson).toList();
+    final inRecent = maps('recent').map(MediaItem.fromJson).toList();
+
+    final ids = <String, String>{};
+    final changed = <Source>[];
+    for (final s in inSources) {
+      if (s.type == SourceType.m3uFile && playlists[s.id] is String) {
+        s.path = await storePlaylist(s.id, base64Decode(playlists[s.id] as String));
+      }
+      final byId = sources.indexWhere((e) => e.id == s.id);
+      final same = sources.indexWhere((e) => _sameAccess(e, s));
+      if (byId >= 0) {
+        sources[byId] = s;
+        changed.add(s);
+      } else if (same >= 0) {
+        ids[s.id] = sources[same].id; // gleicher Zugang ist schon eingerichtet
+      } else {
+        sources.add(s);
+        changed.add(s);
+      }
+    }
+    MediaItem map(MediaItem i) => ids.containsKey(i.sourceId) ? i.withSource(ids[i.sourceId]!) : i;
+
+    var added = 0;
+    for (final l in inLists) {
+      var target = lists.indexWhere((e) => e.id == l.id);
+      if (target < 0) target = lists.indexWhere((e) => !e.isFavorites && e.name == l.name);
+      if (target < 0) {
+        lists.add(UserList(id: l.id, name: l.name, color: l.color));
+        target = lists.length - 1;
+      }
+      for (final i in l.items.map(map)) {
+        if (!lists[target].contains(i)) {
+          lists[target].items.add(i);
+          added++;
+        }
+      }
+    }
+    for (final p in inProgress) {
+      final item = map(p.item);
+      final old = progress[item.key];
+      if (old == null || p.updated.isAfter(old.updated)) {
+        progress[item.key] = Progress(
+          item: item,
+          position: p.position,
+          duration: p.duration,
+          updated: p.updated,
+          seriesName: p.seriesName,
+        );
+      }
+    }
+    for (final r in inRecent.map(map)) {
+      if (recent.length < _recentMax && recent.every((e) => e.key != r.key)) recent.add(r);
+    }
+    if (d['audioLang'] is String) _storage.audioLang ??= d['audioLang'] as String;
+    if (d['subLang'] is String) _storage.subLang ??= d['subLang'] as String;
+
+    await _storage.saveSources(sources);
+    await _storage.saveLists(lists);
+    await _storage.saveProgress(progress.values);
+    await _storage.saveRecent(recent);
+
+    if (currentSourceId == null && sources.isNotEmpty) {
+      currentSourceId = sources.first.id;
+      _storage.lastSourceId = currentSourceId;
+    }
+    for (final s in changed) {
+      reloadSource(s);
+    }
+    notifyListeners();
+    return '${changed.length} ${changed.length == 1 ? 'Quelle' : 'Quellen'} und '
+        '$added ${added == 1 ? 'Listeneintrag' : 'Listeneinträge'} übernommen';
   }
 
   // -------------------------------------------------------------- Listen

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import 'backup_dialogs.dart';
 import 'live_view.dart';
 import 'player.dart';
 import 'sidebar.dart';
@@ -100,6 +101,7 @@ class Shell extends StatelessWidget {
       AppView.resume => const ResumeView(),
       AppView.list => const UserListView(),
       AppView.search => const SearchView(),
+      AppView.more => const LiveView(), // nur Handy
     };
 
     return Focus(
@@ -180,6 +182,12 @@ class Onboarding extends StatelessWidget {
                       Text(t, style: TextStyle(color: i == 1 ? C.text : C.muted)),
                     ]),
                   ),
+                const SizedBox(height: 10),
+                SecondaryButton(
+                  label: 'Aus Sicherung importieren',
+                  icon: Icons.file_download_outlined,
+                  onPressed: () => startImport(context),
+                ),
               ]),
             ),
             Container(
