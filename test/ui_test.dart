@@ -24,11 +24,14 @@ final _shots = Platform.environment['NOAD_SHOTS'] == '1';
 Future<void> _fonts() async {
   final root = '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
   Future<ByteData> read(String f) async => ByteData.sublistView(await File('$root/$f').readAsBytes());
-  final roboto = FontLoader('Roboto');
-  for (final w in ['Regular', 'Medium', 'Bold']) {
-    roboto.addFont(read('Roboto-$w.ttf'));
+  // Auch unter den Namen der Systemschriften, die Flutter auf dem Desktop nutzt.
+  for (final family in ['Roboto', '.AppleSystemUIFont', 'Segoe UI']) {
+    final l = FontLoader(family);
+    for (final w in ['Regular', 'Medium', 'Bold']) {
+      l.addFont(read('Roboto-$w.ttf'));
+    }
+    await l.load();
   }
-  await roboto.load();
   await (FontLoader('MaterialIcons')..addFont(read('MaterialIcons-Regular.otf'))).load();
 }
 
@@ -244,6 +247,17 @@ void main() {
     final st = await start(t);
     await t.tap(find.text('Nordlicht HD'));
     await settle(t);
+    // ignore: avoid_print
+    print('SCHRITT geöffnet: ${st.player.state.playlist.medias.length}, Anfragen: ${server.streams}');
+    // Ein hängender Sender darf das Umschalten nicht blockieren.
+    unawaited(st.play(live(2, 'Filmabend')));
+    await settle(t, 1500);
+    // ignore: avoid_print
+    print('SCHRITT umgeschaltet: ${st.player.state.playlist.medias.map((m) => m.uri)}, Anfragen: ${server.streams}');
+    unawaited(st.play(live(1, 'Nordlicht HD')));
+    await settle(t, 1500);
+    // ignore: avoid_print
+    print('SCHRITT zurück: Anfragen: ${server.streams}');
     await t.tap(find.byTooltip('Vollbild'));
     t.view.physicalSize = const Size(892, 412) * 2;
     await settle(t);
@@ -312,7 +326,7 @@ void main() {
       await settle(t, 200);
     }
     // ignore: avoid_print
-    print('SCHRITT Sender nach ${w.elapsedMilliseconds} ms wieder gestartet');
+    print('SCHRITT Sender nach ${w.elapsedMilliseconds} ms wieder gestartet, Anfragen: ${server.streams}');
     expect(st.player.state.playlist.medias, isNotEmpty);
 
     // Film: Verlassen des Vollbilds beendet ihn

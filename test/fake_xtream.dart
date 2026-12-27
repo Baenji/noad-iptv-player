@@ -5,6 +5,9 @@ import 'dart:io';
 class FakeXtream {
   FakeXtream._(this._server);
   final HttpServer _server;
+
+  /// Bisher angefragte Streams.
+  final streams = <String>[];
   String get url => 'http://127.0.0.1:${_server.port}';
 
   static const live = [
@@ -25,7 +28,10 @@ class FakeXtream {
 
   Future<void> _handle(HttpRequest r) async {
     // Streams bleiben offen, ohne Daten zu liefern: die App zeigt „lädt“.
-    if (r.uri.path != '/player_api.php') return;
+    if (r.uri.path != '/player_api.php') {
+      streams.add(r.uri.pathSegments.last);
+      return;
+    }
     final q = r.uri.queryParameters;
     Object body;
     if (!const ['benutzer', 'sport'].contains(q['username']) || q['password'] != 'geheim') {

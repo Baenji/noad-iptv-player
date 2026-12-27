@@ -40,9 +40,18 @@ class Sidebar extends StatelessWidget {
                 : Row(children: [
                     const AppLogo(size: 30),
                     const SizedBox(width: 10),
-                    const Text('noAd ', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-                    const Text('IPTV', style: TextStyle(fontWeight: FontWeight.w500, fontSize: 17, color: C.muted)),
-                    const Spacer(),
+                    const Expanded(
+                      child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: 'noAd ', style: TextStyle(fontWeight: FontWeight.w700)),
+                          TextSpan(text: 'IPTV', style: TextStyle(fontWeight: FontWeight.w500, color: C.muted)),
+                        ]),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.clip,
+                        style: TextStyle(fontSize: 17),
+                      ),
+                    ),
                     _SidebarToggle(collapsed: false, onTap: st.toggleSidebar),
                   ]),
           ),
