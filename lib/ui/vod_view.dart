@@ -486,7 +486,7 @@ class SearchView extends StatelessWidget {
       rows.addAll(l);
     }
     return Column(children: [
-      Header(title: 'Suche', subtitle: '„${st.search.trim()}“ in allen Quellen'),
+      const Header(title: 'Suche', subtitle: 'Alle Quellen'),
       Expanded(
         child: Row(children: [
           ResizablePane(

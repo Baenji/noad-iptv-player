@@ -34,24 +34,35 @@ class Header extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 24),
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
       child: Row(children: [
-        Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-        if (subtitle != null) ...[
-          const SizedBox(width: 14),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: Text(subtitle!,
-                overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.faint)),
-          ),
-        ],
-        const SizedBox(width: 28),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460, minWidth: 220),
-          child: SizedBox(
-            height: 38,
-            child: _SearchField(key: _searchFieldKey),
+        // Feste Breite, damit das Suchfeld überall an derselben Stelle steht.
+        SizedBox(
+          width: 210,
+          child: Row(children: [
+            Flexible(
+              flex: 2,
+              child: Text(title,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(width: 14),
+              Flexible(
+                child: Text(subtitle!, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.faint)),
+              ),
+            ],
+          ]),
+        ),
+        const SizedBox(width: 20),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: SizedBox(height: 38, child: _SearchField(key: _searchFieldKey)),
+            ),
           ),
         ),
-        const Spacer(),
+        const SizedBox(width: 20),
         if (accText.isNotEmpty)
           Text(accText, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, color: C.faint)),
       ]),

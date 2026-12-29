@@ -446,6 +446,7 @@ void main() {
         await settle(t, 50);
         await type('spo');
         expect(st.view, AppView.search);
+        expect(t.getCenter(find.byType(TextField).first), box, reason: 'Suchfeld darf nicht verrutschen');
         await mouse.moveTo(box + const Offset(100, 300));
         await settle(t, 50);
         await type('rtfeld');

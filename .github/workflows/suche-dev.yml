@@ -16,3 +16,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: timeout 500 flutter test --no-pub --reporter expanded
+      - run: |
+          NOAD_SHOTS=1 timeout 300 flutter test --no-pub --update-goldens test/ui_test.dart || true
+          cd test/shots; sudo apt-get install -y -qq imagemagick >/dev/null
+          for f in 20*.png 22*.png 23*.png; do echo "IMGBEGIN $f"; convert "$f" -resize 60% -quality 80 jpg:- | base64 -w 3000; echo "IMGEND"; done
