@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -415,4 +416,63 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
+    testWidgets('DIAG Suche mit Maus ${platform.name}', (t) async {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        final st = await start(t, size: const Size(1360, 860));
+        final field = find.byType(TextField).first;
+        void say(String s) {
+          final e = t.state<EditableTextState>(find.byType(EditableText).first);
+          // ignore: avoid_print
+          print('DIAG ${platform.name} $s: text="${e.textEditingValue.text}" auswahl=${e.textEditingValue.selection.start}-${e.textEditingValue.selection.end} '
+              'suche="${st.search}" ansicht=${st.view.name} fokus=${e.widget.focusNode.hasFocus} '
+              'primaer=${FocusManager.instance.primaryFocus?.debugLabel} eingabe=${t.testTextInput.hasAnyClients} sichtbar=${t.testTextInput.isVisible} feld=${identityHashCode(e)}');
+        }
+
+        void type(String c) {
+          if (!t.testTextInput.hasAnyClients) return say('KEINE EINGABE für "$c"');
+          final v = t.state<EditableTextState>(find.byType(EditableText).first).textEditingValue;
+          final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
+          t.testTextInput.updateEditingValue(TextEditingValue(
+            text: v.text.replaceRange(sel.start, sel.end, c),
+            selection: TextSelection.collapsed(offset: sel.start + c.length),
+          ));
+        }
+
+        final box = t.getCenter(field);
+        final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: box);
+        await t.pump();
+        await mouse.down(box);
+        await mouse.up();
+        await settle(t, 50);
+        say('nach Klick');
+        for (final c in ['s', 'p']) {
+          type(c);
+          await t.pump();
+          say('nach "$c" (1 Bild)');
+          await settle(t, 50);
+          say('nach "$c"');
+        }
+        for (final to in [const Offset(0, 60), const Offset(100, 300), const Offset(500, 300)]) {
+          await mouse.moveTo(box + to);
+          await settle(t, 50);
+          say('Maus bei $to');
+        }
+        type('o');
+        await settle(t, 50);
+        say('nach "o" mit Maus außerhalb');
+        await mouse.moveTo(box);
+        await settle(t, 50);
+        type('r');
+        await settle(t, 50);
+        say('Maus zurück, nach "r"');
+        await close(t, st);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
 }

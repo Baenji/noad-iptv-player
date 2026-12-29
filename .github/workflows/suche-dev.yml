@@ -1,0 +1,20 @@
+name: Suche (Entwicklung)
+on:
+  push:
+    branches: [suche]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libmpv2 >/dev/null
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: timeout 500 flutter test --no-pub --reporter expanded
+      - if: always()
+        run: sed -n '/void _handleFocusChanged/,/^  }/p' "$FLUTTER_ROOT/packages/flutter/lib/src/widgets/editable_text.dart"
