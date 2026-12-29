@@ -38,8 +38,8 @@ class Header extends StatelessWidget {
         SizedBox(
           width: 210,
           child: Row(children: [
-            Flexible(
-              flex: 2,
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: subtitle == null ? 210 : 140),
               child: Text(title,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
