@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -415,4 +416,68 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
+    testWidgets('Suche (${platform.name}): Weitertippen, während Treffer erscheinen', (t) async {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        final st = await start(t, size: const Size(1360, 860));
+        EditableTextState field() => t.state<EditableTextState>(find.byType(EditableText).first);
+
+        // Tippt wie eine echte Tastatur (enterText würde das Feld neu aktivieren).
+        Future<void> type(String text) async {
+          for (final c in text.split('')) {
+            expect(t.testTextInput.hasAnyClients, isTrue, reason: 'Suchfeld nimmt „$c“ nicht an');
+            final v = field().textEditingValue;
+            expect(v.selection.isValid, isTrue);
+            t.testTextInput.updateEditingValue(TextEditingValue(
+              text: v.text.replaceRange(v.selection.start, v.selection.end, c),
+              selection: TextSelection.collapsed(offset: v.selection.start + 1),
+            ));
+            await settle(t, 50);
+          }
+        }
+
+        final box = t.getCenter(find.byType(TextField).first);
+        final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: box);
+        await mouse.down(box);
+        await mouse.up();
+        await settle(t, 50);
+        await type('spo');
+        expect(st.view, AppView.search);
+        expect(t.getCenter(find.byType(TextField).first), box, reason: 'Suchfeld darf nicht verrutschen');
+        await mouse.moveTo(box + const Offset(100, 300));
+        await settle(t, 50);
+        await type('rtfeld');
+        expect(st.search, 'sportfeld');
+        expect(field().textEditingValue.text, 'sportfeld');
+        expect(find.text('Sportfeld 1'), findsWidgets);
+        await shot(t, '23_desktop_suche');
+
+        // Leeren führt zurück, und es lässt sich direkt weitertippen.
+        await t.tap(find.byTooltip('Suche leeren'));
+        await settle(t, 50);
+        expect(st.view, AppView.live);
+        await t.tap(find.byType(TextField).first);
+        await settle(t, 50);
+        await type('nord');
+        expect(st.search, 'nord');
+
+        // Ein anderer Bereich beendet die Suche und leert das Feld.
+        await t.tap(find.text('Filme').first);
+        await settle(t);
+        expect(st.view, AppView.movie);
+        expect(field().textEditingValue.text, isEmpty);
+        await t.tap(find.byType(TextField).first);
+        await settle(t, 50);
+        await type('big');
+        expect(st.search, 'big');
+        expect(t.takeException(), isNull);
+        await close(t, st);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
 }

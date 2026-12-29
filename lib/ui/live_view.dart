@@ -12,16 +12,72 @@ import 'widgets.dart';
 /// Fokus des Suchfelds (für Strg/⌘+K).
 final searchFocus = FocusNode(debugLabel: 'search');
 
-class Header extends StatefulWidget {
+/// Hält das Suchfeld beim Wechsel zwischen Ansicht und Treffern am Leben. Würde
+/// es neu gebaut, bliebe es zwar markiert, nähme aber keine Eingaben mehr an.
+final _searchFieldKey = GlobalKey(debugLabel: 'Suchfeld');
+
+class Header extends StatelessWidget {
   const Header({super.key, required this.title, this.subtitle});
   final String title;
   final String? subtitle;
 
   @override
-  State<Header> createState() => _HeaderState();
+  Widget build(BuildContext context) {
+    final st = AppScope.of(context);
+    final acc = st.currentSourceId == null ? null : st.status[st.currentSourceId!]?.account;
+    final accText = [
+      if (acc?.expires != null)
+        'Gültig bis ${acc!.expires!.day.toString().padLeft(2, '0')}.${acc.expires!.month.toString().padLeft(2, '0')}.${acc.expires!.year}',
+    ].join(' · ');
+    return Container(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
+      child: Row(children: [
+        // Feste Breite, damit das Suchfeld überall an derselben Stelle steht.
+        SizedBox(
+          width: 210,
+          child: Row(children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: subtitle == null ? 210 : 140),
+              child: Text(title,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(width: 14),
+              Flexible(
+                child: Text(subtitle!, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.faint)),
+              ),
+            ],
+          ]),
+        ),
+        const SizedBox(width: 20),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: SizedBox(height: 38, child: _SearchField(key: _searchFieldKey)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 20),
+        if (accText.isNotEmpty)
+          Text(accText, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, color: C.faint)),
+      ]),
+    );
+  }
 }
 
-class _HeaderState extends State<Header> {
+class _SearchField extends StatefulWidget {
+  const _SearchField({super.key});
+
+  @override
+  State<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<_SearchField> {
   late final TextEditingController _ctrl;
 
   @override
@@ -40,64 +96,33 @@ class _HeaderState extends State<Header> {
   Widget build(BuildContext context) {
     final st = AppScope.of(context);
     if (st.search.isEmpty && _ctrl.text.isNotEmpty) _ctrl.clear();
-    final acc = st.currentSourceId == null ? null : st.status[st.currentSourceId!]?.account;
-    final accText = [
-      if (acc?.expires != null)
-        'Gültig bis ${acc!.expires!.day.toString().padLeft(2, '0')}.${acc.expires!.month.toString().padLeft(2, '0')}.${acc.expires!.year}',
-    ].join(' · ');
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
-      child: Row(children: [
-        Text(widget.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-        if (widget.subtitle != null) ...[
-          const SizedBox(width: 14),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: Text(widget.subtitle!,
-                overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.faint)),
-          ),
-        ],
-        const SizedBox(width: 28),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460, minWidth: 220),
-          child: SizedBox(
-            height: 38,
-            child: TextField(
-              controller: _ctrl,
-              focusNode: searchFocus,
-              onChanged: st.setSearch,
-              onTapOutside: (_) =>
-                  searchFocus.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild),
-              style: const TextStyle(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Alle Quellen durchsuchen',
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                fillColor: C.surface,
-                prefixIcon: const Icon(Icons.search_rounded, size: 18, color: C.faint),
-                prefixIconConstraints: const BoxConstraints(minWidth: 38),
-                suffixIcon: st.search.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.only(right: 10),
-                        child: Center(widthFactor: 1, child: TypeBadge('Strg K')),
-                      )
-                    : IconButton(
-                        tooltip: 'Suche leeren',
-                        icon: const Icon(Icons.close_rounded, size: 16, color: C.muted),
-                        onPressed: () {
-                          _ctrl.clear();
-                          st.setSearch('');
-                        },
-                      ),
+    return TextField(
+      controller: _ctrl,
+      focusNode: searchFocus,
+      onChanged: st.setSearch,
+      onTapOutside: (_) =>
+          searchFocus.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild),
+      style: const TextStyle(fontSize: 14),
+      decoration: InputDecoration(
+        hintText: 'Alle Quellen durchsuchen',
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        fillColor: C.surface,
+        prefixIcon: const Icon(Icons.search_rounded, size: 18, color: C.faint),
+        prefixIconConstraints: const BoxConstraints(minWidth: 38),
+        suffixIcon: st.search.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.only(right: 10),
+                child: Center(widthFactor: 1, child: TypeBadge('Strg K')),
+              )
+            : IconButton(
+                tooltip: 'Suche leeren',
+                icon: const Icon(Icons.close_rounded, size: 16, color: C.muted),
+                onPressed: () {
+                  _ctrl.clear();
+                  st.setSearch('');
+                },
               ),
-            ),
-          ),
-        ),
-        const Spacer(),
-        if (accText.isNotEmpty)
-          Text(accText, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, color: C.faint)),
-      ]),
+      ),
     );
   }
 }
