@@ -418,57 +418,61 @@ void main() {
   });
 
   for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
-    testWidgets('DIAG Suche mit Maus ${platform.name}', (t) async {
+    testWidgets('Suche (${platform.name}): Weitertippen, während Treffer erscheinen', (t) async {
       debugDefaultTargetPlatformOverride = platform;
       try {
         final st = await start(t, size: const Size(1360, 860));
-        final field = find.byType(TextField).first;
-        void say(String s) {
-          final e = t.state<EditableTextState>(find.byType(EditableText).first);
-          // ignore: avoid_print
-          print('DIAG ${platform.name} $s: text="${e.textEditingValue.text}" auswahl=${e.textEditingValue.selection.start}-${e.textEditingValue.selection.end} '
-              'suche="${st.search}" ansicht=${st.view.name} fokus=${e.widget.focusNode.hasFocus} '
-              'primaer=${FocusManager.instance.primaryFocus?.debugLabel} eingabe=${t.testTextInput.hasAnyClients} sichtbar=${t.testTextInput.isVisible} feld=${identityHashCode(e)}');
+        EditableTextState field() => t.state<EditableTextState>(find.byType(EditableText).first);
+
+        // Tippt wie eine echte Tastatur (enterText würde das Feld neu aktivieren).
+        Future<void> type(String text) async {
+          for (final c in text.split('')) {
+            expect(t.testTextInput.hasAnyClients, isTrue, reason: 'Suchfeld nimmt „$c“ nicht an');
+            final v = field().textEditingValue;
+            expect(v.selection.isValid, isTrue);
+            t.testTextInput.updateEditingValue(TextEditingValue(
+              text: v.text.replaceRange(v.selection.start, v.selection.end, c),
+              selection: TextSelection.collapsed(offset: v.selection.start + 1),
+            ));
+            await settle(t, 50);
+          }
         }
 
-        void type(String c) {
-          if (!t.testTextInput.hasAnyClients) return say('KEINE EINGABE für "$c"');
-          final v = t.state<EditableTextState>(find.byType(EditableText).first).textEditingValue;
-          final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
-          t.testTextInput.updateEditingValue(TextEditingValue(
-            text: v.text.replaceRange(sel.start, sel.end, c),
-            selection: TextSelection.collapsed(offset: sel.start + c.length),
-          ));
-        }
-
-        final box = t.getCenter(field);
+        final box = t.getCenter(find.byType(TextField).first);
         final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: box);
-        await t.pump();
         await mouse.down(box);
         await mouse.up();
         await settle(t, 50);
-        say('nach Klick');
-        for (final c in ['s', 'p']) {
-          type(c);
-          await t.pump();
-          say('nach "$c" (1 Bild)');
-          await settle(t, 50);
-          say('nach "$c"');
-        }
-        for (final to in [const Offset(0, 60), const Offset(100, 300), const Offset(500, 300)]) {
-          await mouse.moveTo(box + to);
-          await settle(t, 50);
-          say('Maus bei $to');
-        }
-        type('o');
+        await type('spo');
+        expect(st.view, AppView.search);
+        await mouse.moveTo(box + const Offset(100, 300));
         await settle(t, 50);
-        say('nach "o" mit Maus außerhalb');
-        await mouse.moveTo(box);
+        await type('rtfeld');
+        expect(st.search, 'sportfeld');
+        expect(field().textEditingValue.text, 'sportfeld');
+        expect(find.text('Sportfeld 1'), findsWidgets);
+        await shot(t, '23_desktop_suche');
+
+        // Leeren führt zurück, und es lässt sich direkt weitertippen.
+        await t.tap(find.byTooltip('Suche leeren'));
         await settle(t, 50);
-        type('r');
+        expect(st.view, AppView.live);
+        await t.tap(find.byType(TextField).first);
         await settle(t, 50);
-        say('Maus zurück, nach "r"');
+        await type('nord');
+        expect(st.search, 'nord');
+
+        // Ein anderer Bereich beendet die Suche und leert das Feld.
+        await t.tap(find.text('Filme').first);
+        await settle(t);
+        expect(st.view, AppView.movie);
+        expect(field().textEditingValue.text, isEmpty);
+        await t.tap(find.byType(TextField).first);
+        await settle(t, 50);
+        await type('big');
+        expect(st.search, 'big');
+        expect(t.takeException(), isNull);
         await close(t, st);
       } finally {
         debugDefaultTargetPlatformOverride = null;
